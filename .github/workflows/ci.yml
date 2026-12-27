@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  soroban-rust:
+    name: Soroban Protocol 30 Rust Contract (16 Unit & Security Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository (SHA-pinned)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust stable toolchain (SHA-pinned)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - name: Run 16 Soroban Protocol 30 Rust unit & security tests
+        run: cargo test --manifest-path contracts/policy_guard/Cargo.toml --locked
+
+      - name: Check Rust contract & test targets cleanly
+        run: cargo check --manifest-path contracts/policy_guard/Cargo.toml --locked --all-targets
+
+  node-proxy-mcp:
+    name: Node 24 Typecheck, Security/MCP/x402 Tests & Judge Demo (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository (SHA-pinned)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24 (SHA-pinned)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Syntax check offline browser workbench JS
+        run: node --check docs/app.js
+
+      - name: Install dev-only TypeScript types (0 runtime dependencies)
+        run: npm ci
+
+      - name: Strict TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run full Node 24 test suite (x402, security, SQLite WAL, MCP & HTTP E2E, GH013 hygiene)
+        run: npm test
+
+      - name: Run 1-command judge demo & verify Testnet proof artifact
+        run: npm run demo:verify
+
+  playwright-subpath-audit:
+    name: Playwright Subpath (/stellargate-x402/), Responsive & XSS Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository (SHA-pinned)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.13 (SHA-pinned)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+
+      - name: Install Playwright & Chromium
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Run Playwright subpath (/stellargate-x402/) & active XSS audit
+        run: python tests/playwright-audit.py

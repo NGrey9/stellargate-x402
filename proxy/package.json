@@ -1,0 +1,32 @@
+{
+  "name": "@stellargate/x402-policy-proxy",
+  "version": "1.0.0",
+  "description": "Zero-runtime-dependency Node 24 TypeScript x402 Autonomous Payment Policy Proxy & Native stdio MCP Server for Stellar Soroban.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Nguyen Thanh Nhan / VeriStack Studio (NGrey9)",
+  "homepage": "https://ngrey9.github.io/stellargate-x402/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NGrey9/stellargate-x402.git",
+    "directory": "proxy"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./mcp": "./src/mcp-server.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "bin": {
+    "stellargate": "./src/cli.ts",
+    "stellargate-mcp": "./src/mcp-server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "mcp": "node --no-warnings=ExperimentalWarning src/mcp-server.ts",
+    "cli": "node --no-warnings=ExperimentalWarning src/cli.ts"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAtUtc": "2026-12-27T00:56:15.603Z",
+  "network": "stellar:testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "sorobanRpcUrl": "https://soroban-testnet.stellar.org",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "protocolVersion": 30,
+  "wasmArtifact": {
+    "file": "contracts/policy_guard/target/wasm32v1-none/release/stellargate_policy_guard.wasm",
+    "bytes": 14265,
+    "sha256": "1cf88670dca595c0a9b1095a42a9f7b9fa35ac35848917e0b5d880ed37112644"
+  },
+  "contractId": "CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV",
+  "contractExplorerUrl": "https://stellar.expert/explorer/testnet/contract/CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV",
+  "ephemeralPublicAccounts": {
+    "owner": "GBNUWAQMDR4LWPANMMNG4LS7DEFNPF4R5HJONUGCJEGW3KOUINOLA4SH",
+    "agent": "GADDPSX3SH76YQ3KMZWOTFE5RXN4UZHT3CSGK2EDHGWITGG2AYM2NUAW",
+    "merchant": "GCNO637PJB4RIFNY7GI2HSQDA3AK7MY5MA7O36UHR4SOGJSK75RHVRET",
+    "attackerBlocked": "GCTHKMI75FDTPC3LGGVAIF2QK3B4I7OEKSZ3ZPL5IDV3SZWN7ZOY6CNB",
+    "secretKeyHandling": "RAM-only ephemeral Ed25519 signers; zero secret seeds persisted or logged"
+  },
+  "authorizedMicropayment": {
+    "amountStroops": "5000000",
+    "amountFormatted": "0.5000000 XLM",
+    "nonce": "0",
+    "ledger": 6461861,
+    "x402ChallengeHash": "8931a8071760a43157c29ccd764bdc8f282f6dc65cc98b72f4e7dcd33ce6175c",
+    "canonicalReceiptHash": "1081e1a6cc34ba88b5aa93cdec94bc8f7ae56284f18e64d45c74ad32dec4d7d8"
+  },
+  "attackSimulationProof": {
+    "attackScenario": "Prompt-injected 25.0 XLM drain to non-allowlisted attacker address",
+    "expectedPolicyError": "Error(Contract, #9) [RecipientNotAllowed]",
+    "sorobanRpcError": "HostError: Error(Contract, #9)",
+    "blockedOnChain": true
+  },
+  "transactions": [
+    {
+      "step": "friendbot_fund_owner",
+      "hash": "9ff7c8a23fb817cd3ac08a7d9e46ed73a25e4b42fd58152a1c9041283974f99c",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9ff7c8a23fb817cd3ac08a7d9e46ed73a25e4b42fd58152a1c9041283974f99c"
+    },
+    {
+      "step": "friendbot_fund_agent",
+      "hash": "f4dbd842822994b9587ae482352596af9f35713b1f225668fde499085d9a77e8",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f4dbd842822994b9587ae482352596af9f35713b1f225668fde499085d9a77e8"
+    },
+    {
+      "step": "friendbot_fund_merchant",
+      "hash": "94b5d890a807bfceb556c352c7f9b14a1e675d268b1f2bc31c76707d2ffb88b8",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/94b5d890a807bfceb556c352c7f9b14a1e675d268b1f2bc31c76707d2ffb88b8"
+    },
+    {
+      "step": "soroban_upload_wasm",
+      "label": "soroban_upload_wasm",
+      "txHash": "f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03",
+      "ledger": 6461858,
+      "feeStroops": 9937039,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03",
+      "simReturnValueXdr": "AAAADQAAACAc+IZw3KWVwKmxCVpCqfe5+jWsNYSJF+C12IDtNxEmRA=="
+    },
+    {
+      "step": "soroban_deploy_policy_guard",
+      "label": "soroban_deploy_policy_guard",
+      "txHash": "88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a",
+      "ledger": 6461859,
+      "feeStroops": 31321,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a",
+      "simReturnValueXdr": "AAAAEgAAAAG1QZw/l8YBHhbNBpjPzRoOR5cC5kMvNrP45PH5xm8CPA=="
+    },
+    {
+      "step": "soroban_init_policy",
+      "label": "soroban_init_policy",
+      "txHash": "4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007",
+      "ledger": 6461860,
+      "feeStroops": 115264,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAPAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAAJrvb+9IeRQVuPmRo8oDBsCvsx1gPu36h48k4yZK/2J6AAAADwAAAA5leHBlY3RlZF9ub25jZQAAAAAABQAAAAAAAAAAAAAADwAAABFleHBpcmVzX2F0X2xlZGdlcgAAAAAAAAMAZCBDAAAADwAAABFsYXN0X3JlY2VpcHRfaGFzaAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAAAABW93bmVyAAAAAAAAEgAAAAAAAAAAW0sCDBx4uzwNYxpuLl8ZCteXkenS5tDCSQ1tqdRDXLAAAAAPAAAABnBhdXNlZAAAAAAAAAAAAAAAAAAPAAAAEnBlcl90eF9jYXBfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAAL68IAAAAAPAAAAB3Jldm9rZWQAAAAAAAAAAAAAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAAAAAAADwAAABJ3aW5kb3dfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAI8NGAAAAADwAAAA53aW5kb3dfbGVkZ2VycwAAAAAAAwAAQ4AAAAAPAAAAFHdpbmRvd19zcGVudF9zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAAE3dpbmRvd19zdGFydF9sZWRnZXIAAAAAAwBimaM="
+    },
+    {
+      "step": "soroban_authorize_payment",
+      "label": "soroban_authorize_payment",
+      "txHash": "30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28",
+      "ledger": 6461861,
+      "feeStroops": 21079,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAHAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAAA5hbW91bnRfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAABmxlZGdlcgAAAAAAAwBimaQAAAAPAAAABW5vbmNlAAAAAAAABQAAAAAAAAAAAAAADwAAAAxyZWNlaXB0X2hhc2gAAAANAAAAIKgCCEE8de3NgMKROC6l2xPsUjI1q5+ur6Ep+n9zKwrbAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAACa72/vSHkUFbj5kaPKAwbAr7MdYD7t+oePJOMmSv9iegAAAA8AAAAYcmVtYWluaW5nX3dpbmRvd19zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAikhkA="
+    },
+    {
+      "step": "soroban_revoke_session",
+      "label": "soroban_revoke_session",
+      "txHash": "ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3",
+      "ledger": 6461862,
+      "feeStroops": 21273,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAPAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAAJrvb+9IeRQVuPmRo8oDBsCvsx1gPu36h48k4yZK/2J6AAAADwAAAA5leHBlY3RlZF9ub25jZQAAAAAABQAAAAAAAAABAAAADwAAABFleHBpcmVzX2F0X2xlZGdlcgAAAAAAAAMAZCBDAAAADwAAABFsYXN0X3JlY2VpcHRfaGFzaAAAAAAAAA0AAAAgEIHhpsw0uoi1qpPN7JS8j3rlYoTxjmTUXHStMt7E19gAAAAPAAAABW93bmVyAAAAAAAAEgAAAAAAAAAAW0sCDBx4uzwNYxpuLl8ZCteXkenS5tDCSQ1tqdRDXLAAAAAPAAAABnBhdXNlZAAAAAAAAAAAAAEAAAAPAAAAEnBlcl90eF9jYXBfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAAL68IAAAAAPAAAAB3Jldm9rZWQAAAAAAAAAAAEAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAABAAAADwAAABJ3aW5kb3dfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAI8NGAAAAADwAAAA53aW5kb3dfbGVkZ2VycwAAAAAAAwAAQ4AAAAAPAAAAFHdpbmRvd19zcGVudF9zdHJvb3BzAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAAE3dpbmRvd19zdGFydF9sZWRnZXIAAAAAAwBimaQ="
+    },
+    {
+      "step": "horizon_x402_payment_settlement",
+      "label": "horizon_x402_payment_settlement",
+      "txHash": "a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0",
+      "ledger": 6461863,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0"
+    }
+  ]
+}

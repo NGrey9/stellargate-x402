@@ -1,0 +1,57 @@
+{
+  "name": "stellargate-x402-policy-guard",
+  "version": "1.0.0",
+  "description": "StellarGate x402 Policy Guard — Soroban Rust Delegated AI Agent Spending-Cap & Allowlist Vault, Zero-Dependency Node 24 x402 Payment Policy Proxy & Native stdio MCP Server, Live Stellar Testnet Proofs, and Strict-CSP Interactive Workbench.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Nguyen Thanh Nhan / VeriStack Studio (NGrey9)",
+  "homepage": "https://ngrey9.github.io/stellargate-x402/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NGrey9/stellargate-x402.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NGrey9/stellargate-x402/issues"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "protocol-30",
+    "x402",
+    "ai-agents",
+    "spending-cap",
+    "policy-guard",
+    "mcp",
+    "zero-dependencies",
+    "rust",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./proxy/src/index.ts",
+    "./mcp": "./proxy/src/mcp-server.ts",
+    "./cli": "./proxy/src/cli.ts"
+  },
+  "bin": {
+    "stellargate": "./proxy/src/cli.ts",
+    "stellargate-mcp": "./proxy/src/mcp-server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p proxy/tsconfig.json",
+    "test": "node --no-warnings=ExperimentalWarning --test tests/policy-and-x402.test.ts tests/security-and-storage.test.ts tests/mcp-and-proxy-e2e.test.ts",
+    "test:rust": "cargo test --manifest-path contracts/policy_guard/Cargo.toml",
+    "build:wasm": "stellar contract build --manifest-path contracts/policy_guard/Cargo.toml",
+    "test:ui": "python tests/playwright-audit.py",
+    "mcp": "node --no-warnings=ExperimentalWarning proxy/src/mcp-server.ts",
+    "cli": "node --no-warnings=ExperimentalWarning proxy/src/cli.ts",
+    "testnet:proof": "node --no-warnings=ExperimentalWarning scripts/testnet-proof.mjs",
+    "demo:verify": "node --no-warnings=ExperimentalWarning proxy/src/cli.ts demo"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'self'; object-src 'none';">
+  <title>StellarGate x402 Policy Guard — Interactive Soroban Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./favicon.svg" alt="StellarGate Shield" class="brand-icon" width="36" height="36">
+        <div>
+          <h1>StellarGate x402 Policy Guard</h1>
+          <p class="subtitle">Soroban Protocol 30 Delegated AI Agent Spending-Cap &amp; Allowlist Vault · Zero-Network Offline Simulator</p>
+        </div>
+      </div>
+      <div class="badges" aria-label="Security Properties">
+        <span class="badge badge-cyan">Protocol 30 · Soroban Rust</span>
+        <span class="badge badge-green">BigInt Stroops · 0 Floats</span>
+        <span class="badge badge-indigo">Strict CSP · Offline</span>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <!-- Scenario & Control Deck -->
+      <section class="panel scenario-panel" aria-labelledby="scenarios-heading">
+        <div class="panel-header">
+          <h2 id="scenarios-heading">Judge Test Scenarios (x402 Agent Flows)</h2>
+          <span id="session-status-pill" class="pill pill-active">SESSION ACTIVE</span>
+        </div>
+        <p class="panel-desc">
+          Simulate real-time HTTP <code>402 Payment Required</code> challenges evaluated against Soroban Rust spending caps,
+          allowlists, monotonic replay nonces, ledger window alignment, and owner emergency revocation.
+        </p>
+
+        <div class="scenario-buttons">
+          <button type="button" id="scenario-valid" class="btn btn-primary">
+            <span class="btn-title">1. Valid x402 Micropayment</span>
+            <span class="btn-meta">0.50 XLM to Allowlisted Oracle API -> AUTHORIZED</span>
+          </button>
+          <button type="button" id="scenario-attack" class="btn btn-danger">
+            <span class="btn-title">2. Prompt-Injection Drain Attack</span>
+            <span class="btn-meta">25.00 XLM to Attacker Wallet -> BLOCKED (#9 &amp; #10)</span>
+          </button>
+          <button type="button" id="scenario-revoke" class="btn btn-warning">
+            <span class="btn-title">3. Owner Emergency Revoke</span>
+            <span class="btn-meta">Instant Kill-Switch -> All Calls Blocked (#4)</span>
+          </button>
+        </div>
+
+        <div class="control-strip">
+          <button type="button" id="btn-emergency-revoke" class="btn-sm btn-sm-danger">Revoke Session Now</button>
+          <button type="button" id="btn-toggle-pause" class="btn-sm">Pause / Resume</button>
+          <button type="button" id="btn-advance-window" class="btn-sm">Advance Ledger Window (+17,280)</button>
+          <button type="button" id="btn-reset-session" class="btn-sm">Reset Clean Session</button>
+        </div>
+      </section>
+
+      <!-- Live Telemetry KPI Row -->
+      <section class="kpi-grid" aria-label="Policy Telemetry">
+        <article class="kpi-card">
+          <div class="kpi-label">Latest Policy Verdict</div>
+          <div id="verdict-pill" class="verdict-badge verdict-allow">AUTHORIZED</div>
+          <div id="verdict-reason" class="kpi-sub">Soroban Code #0 · Policy satisfied</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Window Spend / Cap</div>
+          <div id="kpi-window-spend" class="kpi-value">0.5000000 XLM</div>
+          <div id="kpi-window-sub" class="kpi-sub">of 15.0000000 XLM (14.5000000 remaining)</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Per-Tx Cap &amp; Ledger</div>
+          <div id="kpi-pertx-cap" class="kpi-value">5.0000000 XLM</div>
+          <div id="kpi-ledger-sub" class="kpi-sub">Ledger #6,461,706 · Nonce #1</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">SHA-256 Audit Chain</div>
+          <div id="kpi-chain-status" class="kpi-value">VERIFIED</div>
+          <div id="kpi-chain-sub" class="kpi-sub">1 sealed entry · 0 tampered links</div>
+        </article>
+      </section>
+
+      <!-- Custom x402 Quote Evaluator Form -->
+      <section class="panel form-panel" aria-labelledby="evaluator-heading">
+        <div class="panel-header">
+          <h2 id="evaluator-heading">Custom x402 Challenge Evaluator</h2>
+          <span class="mono-tag">1 XLM = 10,000,000 stroops</span>
+        </div>
+
+        <form id="x402-form" class="form-grid" novalidate>
+          <div class="field">
+            <label for="input-recipient">Recipient Address (<code>payTo</code>)</label>
+            <input id="input-recipient" name="recipient" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="input-amount-xlm">Amount (XLM, max 7 decimals)</label>
+            <input id="input-amount-xlm" name="amountXlm" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="input-nonce">Monotonic Nonce (<code>uint64</code>)</label>
+            <input id="input-nonce" name="nonce" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="input-ledger">Current Stellar Ledger</label>
+            <input id="input-ledger" name="ledger" type="number" min="1" step="1">
+          </div>
+          <div class="field field-wide">
+            <label for="input-resource">Protected Resource URL (SSRF-Guarded)</label>
+            <input id="input-resource" name="resourceUrl" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field field-wide">
+            <label for="input-memo">Challenge Description / Agent Prompt Context (XSS &amp; Secret Redacted)</label>
+            <input id="input-memo" name="description" type="text" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="form-actions field-wide">
+            <button type="submit" id="btn-evaluate" class="btn-eval">Evaluate x402 Challenge</button>
+            <button type="button" id="btn-export-json" class="btn-sm">Download Audit JSON</button>
+            <button type="button" id="btn-export-html" class="btn-sm">Download Printable HTML Report</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Policy Breakdown & Cryptographic Parity Inspector -->
+      <section class="panel parity-panel" aria-labelledby="inspector-heading">
+        <div class="panel-header">
+          <h2 id="inspector-heading">Soroban Policy Check Matrix &amp; 3-Way Hash Parity</h2>
+          <span id="parity-badge" class="pill pill-active">3-WAY HASH VERIFIED</span>
+        </div>
+
+        <ul id="check-list" class="check-list" aria-live="polite"></ul>
+
+        <div class="digest-box">
+          <div class="digest-row">
+            <span class="digest-label">Latest Receipt SHA-256 (<code>STELLARGATE_X402V1</code>)</span>
+            <code id="latest-receipt-hash" class="hash-val">—</code>
+          </div>
+          <div class="digest-row">
+            <span class="digest-label">3-Way Golden Vector (Rust == Node 24 == Browser)</span>
+            <code id="golden-parity-hash" class="hash-val">—</code>
+          </div>
+          <div class="digest-row">
+            <span class="digest-label">Allowlisted Merchants</span>
+            <code id="allowlist-display" class="hash-val">—</code>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tamper-Evident Audit Chain Table -->
+      <section class="panel audit-panel" aria-labelledby="audit-heading">
+        <div class="panel-header">
+          <h2 id="audit-heading">Tamper-Evident SHA-256 Audit Ledger</h2>
+          <code id="chain-head-hash" class="mono-tag">head: 0000...</code>
+        </div>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Decision</th>
+                <th>Soroban Code</th>
+                <th>Amount</th>
+                <th>Recipient</th>
+                <th>Nonce / Ledger</th>
+                <th>Context (Redacted)</th>
+                <th>Chain SHA-256</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        StellarGate x402 Policy Guard · Stellar Hacks: Full Orbit ·
+        <a href="https://github.com/NGrey9/stellargate-x402" target="_blank" rel="noopener noreferrer">GitHub Repository</a> ·
+        <a href="https://ngrey9.github.io/stellargate-x402/" target="_blank" rel="noopener noreferrer">Live Workbench</a> ·
+        Built with Soroban Rust (Protocol 30), Zero-Dep Node 24 TypeScript &amp; Strict-CSP Offline Browser Workbench.
+      </p>
+    </footer>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

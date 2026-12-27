@@ -1,0 +1,28 @@
+# Dependencies & Build Artifacts
+node_modules/
+target/
+contracts/policy_guard/target/
+contracts/policy_guard/test_snapshots/
+*.wasm
+
+# Local Databases & Runtime State
+*.db
+*.db-*
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-*
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets & Environment
+.env
+.env.*
+
+# Python & OS Temp Files
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
