@@ -43,6 +43,8 @@ EXPECTED_CSP = (
     "font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'self'; object-src 'none';"
 )
 EXPECTED_GOLDEN_HASH = "cdff6dff23bb648a55bb339acc7bdcf32cf5bb91bb0a6dee0c09e6a187bb959d"
+EXPECTED_TESTNET_RECEIPT_HASH = "1081e1a6cc34ba88b5aa93cdec94bc8f7ae56284f18e64d45c74ad32dec4d7d8"
+EXPECTED_TESTNET_CONTRACT_ID = "CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV"
 
 VIEWPORTS = [
     ("desktop-1440x900", {"width": 1440, "height": 900}),
@@ -136,6 +138,8 @@ def run_browser_audit() -> dict:
         "subpath": SUBPATH + "/",
         "viewportsChecked": [],
         "threeWayHashParityVerified": False,
+        "fourWayHashParityVerified": False,
+        "testnetProofLinksVerified": False,
         "scenariosVerified": False,
         "xssAndRedactionProbePassed": False,
     }
@@ -195,6 +199,12 @@ def run_browser_audit() -> dict:
                             xssType: typeof window.__xss,
                             shaAbc: wb.sha256Hex('abc'),
                             goldenHash: wb.computeCanonicalReceiptHash(0n, 5000000n, 6461706, '42'.repeat(32)),
+                            testnetHash: wb.computeTestnetParityHash(),
+                            parityBadgeText: document.getElementById('parity-badge')?.textContent || '',
+                            testnetLinks: Array.from(document.querySelectorAll('.testnet-panel a[href]')).map((a) => ({
+                              href: a.getAttribute('href') || '',
+                              rel: a.getAttribute('rel') || '',
+                            })),
                             chainVerified: wb.getState().chainVerified,
                           };
                         }"""
@@ -218,8 +228,29 @@ def run_browser_audit() -> dict:
                     assert (
                         metrics["goldenHash"] == EXPECTED_GOLDEN_HASH
                     ), f"3-Way Golden Hash Parity mismatch: {metrics['goldenHash']} != {EXPECTED_GOLDEN_HASH}"
+                    assert (
+                        metrics["testnetHash"] == EXPECTED_TESTNET_RECEIPT_HASH
+                    ), f"4-Way Live Testnet Hash Parity mismatch: {metrics['testnetHash']} != {EXPECTED_TESTNET_RECEIPT_HASH}"
+                    assert (
+                        "4-WAY HASH VERIFIED" in metrics["parityBadgeText"]
+                    ), f"Expected 4-WAY HASH VERIFIED badge, got {metrics['parityBadgeText']}"
+                    assert len(metrics["testnetLinks"]) == 7, (
+                        f"Expected 7 Stellar Testnet explorer links (1 contract + 6 txs), got {len(metrics['testnetLinks'])}"
+                    )
+                    assert any(
+                        EXPECTED_TESTNET_CONTRACT_ID in lk["href"] for lk in metrics["testnetLinks"]
+                    ), "Missing deployed Soroban Testnet Contract link in workbench"
+                    for lk in metrics["testnetLinks"]:
+                        assert lk["href"].startswith("https://stellar.expert/explorer/testnet/"), (
+                            f"Unexpected explorer link: {lk['href']}"
+                        )
+                        assert "noopener" in lk["rel"] and "noreferrer" in lk["rel"], (
+                            f"Missing rel=noopener noreferrer on {lk['href']}"
+                        )
                     assert metrics["chainVerified"] is True
                     summary["threeWayHashParityVerified"] = True
+                    summary["fourWayHashParityVerified"] = True
+                    summary["testnetProofLinksVerified"] = True
 
                     if vp_name == "desktop-1440x900":
                         # Scenario 1 (default): Valid 0.5 XLM micropayment -> AUTHORIZED

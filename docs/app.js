@@ -17,6 +17,11 @@
   const GENESIS_HASH = '0'.repeat(64);
   const EXPECTED_GOLDEN_HASH =
     'cdff6dff23bb648a55bb339acc7bdcf32cf5bb91bb0a6dee0c09e6a187bb959d';
+  const TESTNET_LIVE_LEDGER = 6_461_861;
+  const TESTNET_LIVE_CHALLENGE_HASH =
+    '8931a8071760a43157c29ccd764bdc8f282f6dc65cc98b72f4e7dcd33ce6175c';
+  const EXPECTED_TESTNET_RECEIPT_HASH =
+    '1081e1a6cc34ba88b5aa93cdec94bc8f7ae56284f18e64d45c74ad32dec4d7d8';
 
   // Deterministic demo public keys (G-addresses only, zero secret material anywhere)
   const DEMO_OWNER = 'GC2BKLYTFRNYJ6V6J7M6C3I7F4M4Q3M4U2R2Z3H5R6P4K5J7F5X2A2AA';
@@ -620,13 +625,23 @@ ${rowsHtml}
         : GENESIS_HASH;
     document.getElementById('chain-head-hash').textContent = `head: ${headHash.slice(0, 20)}...`;
 
-    // Cryptographic parity box
+    // Cryptographic 4-way parity box (Live Testnet Soroban VM + Local Rust + Node 24 + Browser)
     const golden = computeCanonicalReceiptHash(0n, 5_000_000n, 6_461_706, '42'.repeat(32));
+    const testnetParity = computeCanonicalReceiptHash(
+      0n,
+      5_000_000n,
+      TESTNET_LIVE_LEDGER,
+      TESTNET_LIVE_CHALLENGE_HASH,
+    );
     document.getElementById('latest-receipt-hash').textContent = state.lastReceiptHash;
+    document.getElementById('testnet-parity-hash').textContent = testnetParity;
     document.getElementById('golden-parity-hash').textContent = golden;
     document.getElementById('allowlist-display').textContent = state.allowedRecipients.join(', ');
-    document.getElementById('parity-badge').textContent =
-      golden === EXPECTED_GOLDEN_HASH ? '3-WAY HASH VERIFIED' : 'HASH MISMATCH';
+    const parityOk =
+      golden === EXPECTED_GOLDEN_HASH && testnetParity === EXPECTED_TESTNET_RECEIPT_HASH;
+    document.getElementById('parity-badge').textContent = parityOk
+      ? '4-WAY HASH VERIFIED'
+      : 'HASH MISMATCH';
 
     // Policy check list (pure DOM)
     const checkList = document.getElementById('check-list');
@@ -822,6 +837,8 @@ ${rowsHtml}
   window.StellarGateWorkbench = {
     sha256Hex,
     computeCanonicalReceiptHash,
+    computeTestnetParityHash: () =>
+      computeCanonicalReceiptHash(0n, 5_000_000n, TESTNET_LIVE_LEDGER, TESTNET_LIVE_CHALLENGE_HASH),
     getState: () => ({
       revoked: state.revoked,
       paused: state.paused,

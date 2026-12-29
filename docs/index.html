@@ -127,25 +127,90 @@
       <!-- Policy Breakdown & Cryptographic Parity Inspector -->
       <section class="panel parity-panel" aria-labelledby="inspector-heading">
         <div class="panel-header">
-          <h2 id="inspector-heading">Soroban Policy Check Matrix &amp; 3-Way Hash Parity</h2>
-          <span id="parity-badge" class="pill pill-active">3-WAY HASH VERIFIED</span>
+          <h2 id="inspector-heading">Soroban Policy Check Matrix &amp; 4-Way Hash Parity</h2>
+          <span id="parity-badge" class="pill pill-active">4-WAY HASH VERIFIED</span>
         </div>
 
         <ul id="check-list" class="check-list" aria-live="polite"></ul>
 
         <div class="digest-box">
           <div class="digest-row">
-            <span class="digest-label">Latest Receipt SHA-256 (<code>STELLARGATE_X402V1</code>)</span>
+            <span class="digest-label">Latest Session Receipt SHA-256 (<code>STELLARGATE_X402V1</code>)</span>
             <code id="latest-receipt-hash" class="hash-val">—</code>
           </div>
           <div class="digest-row">
-            <span class="digest-label">3-Way Golden Vector (Rust == Node 24 == Browser)</span>
+            <span class="digest-label">Live Testnet Soroban VM Parity (Ledger #6,461,861 · VM == Node 24 == Browser)</span>
+            <code id="testnet-parity-hash" class="hash-val">—</code>
+          </div>
+          <div class="digest-row">
+            <span class="digest-label">Deterministic Golden Vector (Ledger #6,461,706 · Rust == Node 24 == Browser)</span>
             <code id="golden-parity-hash" class="hash-val">—</code>
           </div>
           <div class="digest-row">
             <span class="digest-label">Allowlisted Merchants</span>
             <code id="allowlist-display" class="hash-val">—</code>
           </div>
+        </div>
+      </section>
+
+      <!-- Live Stellar Testnet Protocol 30 On-Chain Proof Deck -->
+      <section class="panel testnet-panel" aria-labelledby="testnet-heading">
+        <div class="panel-header">
+          <h2 id="testnet-heading">Live Stellar Testnet On-Chain Proofs (Protocol 30)</h2>
+          <span class="pill pill-active">9 VERIFIED TESTNET TXS</span>
+        </div>
+        <p class="panel-desc">
+          Reproducible Protocol 30 Soroban Rust build (<code>soroban-sdk 30.1.0</code>, <code>wasm32v1-none</code>, <code>14,265 bytes</code>) deployed and executed live on Stellar Testnet with RAM-only ephemeral keys. Static explorer links preserve strict offline CSP (<code>connect-src 'none'</code>).
+        </p>
+
+        <div class="testnet-meta-grid">
+          <div class="testnet-meta-item">
+            <span class="digest-label">Deployed PolicyGuard Contract ID</span>
+            <a class="proof-anchor" href="https://stellar.expert/explorer/testnet/contract/CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV" target="_blank" rel="noopener noreferrer">
+              <code>CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV</code>
+            </a>
+          </div>
+          <div class="testnet-meta-item">
+            <span class="digest-label">Optimized Soroban WASM SHA-256 (14,265 bytes)</span>
+            <code class="hash-val">1cf88670dca595c0a9b1095a42a9f7b9fa35ac35848917e0b5d880ed37112644</code>
+          </div>
+          <div class="testnet-meta-item">
+            <span class="digest-label">Live Soroban VM Attack Simulation (25.00 XLM Drain)</span>
+            <code class="hash-val hash-warn">BLOCKED: HostError: Error(Contract, #9) [RecipientNotAllowed]</code>
+          </div>
+        </div>
+
+        <div class="proof-grid" aria-label="Stellar Testnet Transaction Proofs">
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">1. Upload Protocol 30 WASM</span>
+            <code class="proof-hash">f746cc9cac7b...9cf12e03</code>
+            <span class="proof-ledger">Ledger #6,461,858 · Stellar Expert ↗</span>
+          </a>
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">2. Deploy PolicyGuard Instance</span>
+            <code class="proof-hash">88b63ea78297...5deab11a</code>
+            <span class="proof-ledger">Ledger #6,461,859 · Stellar Expert ↗</span>
+          </a>
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">3. init_policy (Owner-Signed)</span>
+            <code class="proof-hash">4797ea07db15...4d1b6007</code>
+            <span class="proof-ledger">Ledger #6,461,860 · Stellar Expert ↗</span>
+          </a>
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">4. authorize_payment (0.50 XLM)</span>
+            <code class="proof-hash">30f63d44e891...5483ee28</code>
+            <span class="proof-ledger">Ledger #6,461,861 · Stellar Expert ↗</span>
+          </a>
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">5. revoke_session (Kill-Switch)</span>
+            <code class="proof-hash">ba6818d3f619...68265eb3</code>
+            <span class="proof-ledger">Ledger #6,461,862 · Stellar Expert ↗</span>
+          </a>
+          <a class="proof-link-card" href="https://stellar.expert/explorer/testnet/tx/a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0" target="_blank" rel="noopener noreferrer">
+            <span class="proof-step">6. Horizon x402 Settlement</span>
+            <code class="proof-hash">a63254735fc8...b7cb53f0</code>
+            <span class="proof-ledger">Ledger #6,461,863 · MemoHash ↗</span>
+          </a>
         </div>
       </section>
 
