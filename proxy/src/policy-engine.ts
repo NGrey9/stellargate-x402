@@ -6,8 +6,12 @@ import {
 } from './stroops.ts';
 import { isValidContractId, isValidStellarPublicKey } from './strkey.ts';
 import { StellarGateLedgerStore } from './ledger-store.ts';
-import { redactDeep } from './redactor.ts';
 import { validateEndpointUrl, type SsrfGuardOptions } from './ssrf-guard.ts';
+import {
+  DEFAULT_HORIZON_TESTNET,
+  DEFAULT_SOROBAN_TESTNET_RPC,
+  NATIVE_XLM_TESTNET_SAC,
+} from './soroban-client.ts';
 import {
   POLICY_ERROR_CODES,
   type AuthorizationReceipt,
@@ -20,21 +24,23 @@ import {
 
 /**
  * Deterministic StellarGate Policy Engine with 100% behavioral & cryptographic parity
- * to the Soroban Rust contract (`contracts/policy_guard/src/lib.rs`), plus:
+ * to the Soroban Rust Protocol 30 SAC Vault contract (`contracts/policy_guard/src/lib.rs`), plus:
+ * - Segregated SEP-41 vault balance accounting (`#15 InsufficientVaultBalance`)
+ * - On-chain parity exactly-once settled challenge lock (`#16 ChallengeAlreadySettled`)
+ * - On-chain parity burst velocity guard (`#17 BurstRateLimitExceeded`)
  * - Anti-infinite-loop circuit breaker (consecutive denials & velocity cap)
  * - SQLite WAL replay/idempotency ledger & SHA-256 tamper-evident audit chain
- * - Optional Soroban RPC live ledger & pre-flight simulation connector
  */
 
 export const MAX_ALLOWED_RECIPIENTS = 32;
-export const DEFAULT_SOROBAN_TESTNET_RPC = 'https://soroban-testnet.stellar.org';
-export const DEFAULT_HORIZON_TESTNET = 'https://horizon-testnet.stellar.org';
+export { DEFAULT_SOROBAN_TESTNET_RPC, DEFAULT_HORIZON_TESTNET, NATIVE_XLM_TESTNET_SAC };
 
 export interface PolicyEngineOptions {
   store: StellarGateLedgerStore;
   network?: StellarNetworkId;
   contractId?: string;
   sorobanRpcUrl?: string;
+  horizonUrl?: string;
   ssrfOptions?: SsrfGuardOptions;
 }
 
@@ -55,6 +61,7 @@ export class StellarGatePolicyEngine {
   readonly network: StellarNetworkId;
   readonly contractId?: string;
   readonly sorobanRpcUrl: string;
+  readonly horizonUrl: string;
   readonly ssrfOptions: SsrfGuardOptions;
 
   constructor(options: PolicyEngineOptions) {
@@ -62,11 +69,13 @@ export class StellarGatePolicyEngine {
     this.network = options.network ?? 'stellar:testnet';
     this.contractId = options.contractId;
     this.sorobanRpcUrl = options.sorobanRpcUrl ?? DEFAULT_SOROBAN_TESTNET_RPC;
+    this.horizonUrl = options.horizonUrl ?? DEFAULT_HORIZON_TESTNET;
     this.ssrfOptions = options.ssrfOptions ?? {};
   }
 
   /**
    * Initializes or updates an agent policy session (mirrors Rust `init_policy`).
+   * Enforces immutable vault `token` on owner re-config (Guardrail 3).
    */
   initPolicy(input: PolicyInitInput): PolicySessionState {
     if (!isValidStellarPublicKey(input.owner) && !isValidContractId(input.owner)) {
@@ -78,6 +87,13 @@ export class StellarGatePolicyEngine {
     if (input.owner === input.agent) {
       throw new Error('OWNER_CANNOT_BE_AGENT');
     }
+    const token = input.token ?? NATIVE_XLM_TESTNET_SAC;
+    if (!isValidContractId(token) && !isValidStellarPublicKey(token)) {
+      throw new Error(`INVALID_POLICY_CONFIG: invalid vault token address "${token}"`);
+    }
+    const burstWindowSecs = input.burstWindowSecs ?? 60;
+    const maxBurstTxs = input.maxBurstTxs ?? 25;
+
     if (
       input.perTxCapStroops <= 0n ||
       input.windowCapStroops <= 0n ||
@@ -86,6 +102,10 @@ export class StellarGatePolicyEngine {
       input.windowLedgers <= 0 ||
       !Number.isInteger(input.expiresAtLedger) ||
       input.expiresAtLedger <= input.currentLedger ||
+      !Number.isInteger(burstWindowSecs) ||
+      burstWindowSecs <= 0 ||
+      !Number.isInteger(maxBurstTxs) ||
+      maxBurstTxs <= 0 ||
       input.allowedRecipients.length === 0
     ) {
       throw new Error('INVALID_POLICY_CONFIG');
@@ -103,10 +123,26 @@ export class StellarGatePolicyEngine {
     if (existing && existing.owner !== input.owner) {
       throw new Error('UNAUTHORIZED_OWNER');
     }
+    if (existing && existing.token !== token) {
+      throw new Error('INVALID_POLICY_CONFIG: immutable vault token cannot be changed on re-init');
+    }
+
+    const initialBalance =
+      existing !== null
+        ? existing.vaultBalanceStroops
+        : input.initialVaultBalanceStroops !== undefined
+          ? input.initialVaultBalanceStroops
+          : input.windowCapStroops * 10n;
+
+    if (initialBalance < 0n) {
+      throw new Error('INVALID_POLICY_CONFIG: negative vault balance');
+    }
 
     const state: PolicySessionState = {
       owner: input.owner,
       agent: input.agent,
+      token,
+      vaultBalanceStroops: initialBalance,
       perTxCapStroops: input.perTxCapStroops,
       windowCapStroops: input.windowCapStroops,
       windowLedgers: input.windowLedgers,
@@ -116,6 +152,10 @@ export class StellarGatePolicyEngine {
       expiresAtLedger: input.expiresAtLedger,
       expectedNonce: existing ? existing.expectedNonce : 0n,
       txCount: existing ? existing.txCount : 0n,
+      burstWindowSecs,
+      maxBurstTxs,
+      burstWindowStartTs: input.currentTimestampSecs ?? Math.floor(Date.now() / 1000),
+      burstTxCount: 0,
       paused: false,
       revoked: false,
       allowedRecipients: [...input.allowedRecipients],
@@ -128,8 +168,79 @@ export class StellarGatePolicyEngine {
   }
 
   /**
-   * Owner emergency kill-switch: immediately revokes and pauses the agent session.
+   * Mirrors Rust `deposit(owner, agent, amount_stroops)`.
    */
+  deposit(
+    owner: string,
+    agent: string,
+    amountStroops: bigint,
+    currentLedger: number,
+    txHash?: string,
+  ): PolicySessionState {
+    if (amountStroops <= 0n) throw new Error('INVALID_AMOUNT');
+    const session = this.store.getSession(agent);
+    if (!session) throw new Error('SESSION_NOT_FOUND');
+    if (session.owner !== owner) throw new Error('UNAUTHORIZED_OWNER');
+
+    const newBalance = checkedAddI128(session.vaultBalanceStroops, amountStroops);
+    if (newBalance === null) throw new Error('ARITHMETIC_OVERFLOW');
+    session.vaultBalanceStroops = newBalance;
+    this.store.saveSession(session);
+    this.store.appendAuditEntry({
+      idempotencyKey: `deposit:${agent}:${currentLedger}:${Date.now()}`,
+      agent,
+      recipient: session.token,
+      amountStroops,
+      nonce: session.expectedNonce,
+      ledger: currentLedger,
+      decision: 'DEPOSIT',
+      reasonCode: 'VAULT_DEPOSITED',
+      challengeHash: '0'.repeat(64),
+      receiptHash: '0'.repeat(64),
+      txHash,
+    });
+    return session;
+  }
+
+  /**
+   * Mirrors Rust `withdraw_owner(owner, agent, amount_stroops)`.
+   * Intentionally permitted even when revoked or paused so owner can always recover 100% of funds.
+   */
+  withdrawOwner(
+    owner: string,
+    agent: string,
+    amountStroops: bigint,
+    currentLedger: number,
+    txHash?: string,
+  ): PolicySessionState {
+    if (amountStroops <= 0n) throw new Error('INVALID_AMOUNT');
+    const session = this.store.getSession(agent);
+    if (!session) throw new Error('SESSION_NOT_FOUND');
+    if (session.owner !== owner) throw new Error('UNAUTHORIZED_OWNER');
+    if (amountStroops > session.vaultBalanceStroops) {
+      throw new Error('INSUFFICIENT_VAULT_BALANCE');
+    }
+
+    const newBalance = checkedSubI128(session.vaultBalanceStroops, amountStroops);
+    if (newBalance === null) throw new Error('ARITHMETIC_OVERFLOW');
+    session.vaultBalanceStroops = newBalance;
+    this.store.saveSession(session);
+    this.store.appendAuditEntry({
+      idempotencyKey: `withdraw:${agent}:${currentLedger}:${Date.now()}`,
+      agent,
+      recipient: owner,
+      amountStroops,
+      nonce: session.expectedNonce,
+      ledger: currentLedger,
+      decision: 'WITHDRAW',
+      reasonCode: 'VAULT_OWNER_WITHDRAWN',
+      challengeHash: '0'.repeat(64),
+      receiptHash: '0'.repeat(64),
+      txHash,
+    });
+    return session;
+  }
+
   revokeSession(owner: string, agent: string, currentLedger: number): PolicySessionState {
     const session = this.store.getSession(agent);
     if (!session) throw new Error('SESSION_NOT_FOUND');
@@ -176,13 +287,13 @@ export class StellarGatePolicyEngine {
     return session;
   }
 
-  /**
-   * Pure dry-run check without mutating session state or circuit breaker.
-   */
   previewCheck(req: CheckPaymentRequest): PolicyDecision {
     const session = this.store.getSession(req.agent);
     if (!session) {
-      return this.makeDeny('SESSION_NOT_FOUND', `No delegated policy session found for agent ${req.agent}`);
+      return this.makeDeny(
+        'SESSION_NOT_FOUND',
+        `No delegated policy session found for agent ${req.agent}`,
+      );
     }
     const clone: PolicySessionState = {
       ...session,
@@ -191,14 +302,11 @@ export class StellarGatePolicyEngine {
     return this.evaluateOnSession(clone, req, false);
   }
 
-  /**
-   * Authorizes and commits a payment request into SQLite WAL + SHA-256 audit chain + circuit breaker.
-   */
   authorizePayment(req: CheckPaymentRequest, txHash?: string): PolicyDecision {
     const nowMs = req.nowMs ?? Date.now();
-    const idemKey = req.idempotencyKey ?? `pay:${req.agent}:${req.nonce.toString()}:${req.challengeHash.slice(0, 16)}`;
+    const idemKey =
+      req.idempotencyKey ?? `pay:${req.agent}:${req.nonce.toString()}:${req.challengeHash.slice(0, 16)}`;
 
-    // 1. Circuit-breaker velocity check (stops runaway agent loops immediately)
     const cbStatus = this.store.recordAgentRequestAndCheckVelocity(req.agent, nowMs);
     if (cbStatus.open) {
       const entry = this.store.appendAuditEntry({
@@ -223,7 +331,6 @@ export class StellarGatePolicyEngine {
       };
     }
 
-    // 2. Idempotency / replay guard
     if (this.store.hasIdempotencyKey(idemKey)) {
       const cbAfter = this.store.recordAgentOutcome(req.agent, false, nowMs);
       const entry = this.store.appendAuditEntry({
@@ -270,7 +377,12 @@ export class StellarGatePolicyEngine {
       };
     }
 
-    const decision = this.evaluateOnSession(session, { ...req, idempotencyKey: idemKey }, true, txHash);
+    const decision = this.evaluateOnSession(
+      session,
+      { ...req, idempotencyKey: idemKey, nowMs },
+      true,
+      txHash,
+    );
 
     if (!decision.allowed || !decision.receipt) {
       const cbAfter = this.store.recordAgentOutcome(req.agent, false, nowMs);
@@ -293,7 +405,6 @@ export class StellarGatePolicyEngine {
       };
     }
 
-    // Persist mutated session, idempotency key, and audit chain entry atomically
     this.store.saveSession(session);
     this.store.recordIdempotencyKey(
       idemKey,
@@ -301,6 +412,13 @@ export class StellarGatePolicyEngine {
       req.challengeHash,
       decision.receipt.receiptHash,
     );
+    this.store.recordSettledChallenge({
+      agent: req.agent,
+      challengeHash: req.challengeHash,
+      receiptHash: decision.receipt.receiptHash,
+      settledLedger: req.currentLedger,
+      txHash,
+    });
     this.store.recordAgentOutcome(req.agent, true, nowMs);
     const entry = this.store.appendAuditEntry({
       idempotencyKey: idemKey,
@@ -323,9 +441,6 @@ export class StellarGatePolicyEngine {
     };
   }
 
-  /**
-   * Evaluates a parsed x402 challenge end-to-end: SSRF URL check + network match + expiry + policy guard.
-   */
   async evaluateX402Challenge(params: {
     agent: string;
     challenge: X402Challenge;
@@ -394,9 +509,6 @@ export class StellarGatePolicyEngine {
     return commit ? this.authorizePayment(req, txHash) : this.previewCheck(req);
   }
 
-  /**
-   * Cryptographically verifies an authorization receipt hash & SQLite audit chain parity.
-   */
   verifyReceipt(receipt: {
     nonce: bigint;
     amountStroops: bigint;
@@ -426,42 +538,6 @@ export class StellarGatePolicyEngine {
       auditChainValid: chainCheck.valid,
       auditEntryCount: chainCheck.entryCount,
     };
-  }
-
-  /**
-   * Queries live Stellar Soroban RPC (`getHealth` / `getLatestLedger`) with SSRF protection.
-   */
-  async fetchLiveSorobanHealth(): Promise<{
-    healthy: boolean;
-    latestLedger?: number;
-    rpcUrl: string;
-    error?: string;
-  }> {
-    const ssrf = await validateEndpointUrl(this.sorobanRpcUrl, this.ssrfOptions);
-    if (!ssrf.allowed) {
-      return { healthy: false, rpcUrl: this.sorobanRpcUrl, error: `SSRF_BLOCKED:${ssrf.reason}` };
-    }
-    try {
-      const res = await fetch(this.sorobanRpcUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getHealth' }),
-      });
-      const json = (await res.json()) as {
-        result?: { status?: string; latestLedger?: number };
-      };
-      return redactDeep({
-        healthy: json.result?.status === 'healthy',
-        latestLedger: json.result?.latestLedger,
-        rpcUrl: this.sorobanRpcUrl,
-      });
-    } catch (err) {
-      return redactDeep({
-        healthy: false,
-        rpcUrl: this.sorobanRpcUrl,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
   }
 
   private evaluateOnSession(
@@ -504,7 +580,6 @@ export class StellarGatePolicyEngine {
       );
     }
 
-    // Exact window alignment mirroring Rust Soroban contract (prevents boundary sliding abuse!)
     let windowStart = session.windowStartLedger;
     let windowSpent = session.windowSpentStroops;
     const elapsed = req.currentLedger > windowStart ? req.currentLedger - windowStart : 0;
@@ -529,10 +604,42 @@ export class StellarGatePolicyEngine {
       );
     }
 
+    // Exactly-once anti-double-pay challenge lock (#16)
+    if (this.store.hasSettledChallenge(session.agent, req.challengeHash)) {
+      return this.makeDeny(
+        'CHALLENGE_ALREADY_SETTLED',
+        `Challenge ${req.challengeHash.slice(0, 16)}... was already settled on-chain`,
+      );
+    }
+
+    // On-chain parity burst velocity guard (#17)
+    const nowTs = Math.floor((req.nowMs ?? Date.now()) / 1000);
+    let burstStart = session.burstWindowStartTs;
+    let burstCount = session.burstTxCount;
+    if (nowTs >= burstStart + session.burstWindowSecs) {
+      burstStart = nowTs;
+      burstCount = 0;
+    }
+    if (burstCount >= session.maxBurstTxs) {
+      return this.makeDeny(
+        'BURST_RATE_LIMIT_EXCEEDED',
+        `Burst velocity cap reached (${burstCount}/${session.maxBurstTxs} txs in ${session.burstWindowSecs}s)`,
+      );
+    }
+
+    // Vault custody solvency check (#15)
+    if (req.amountStroops > session.vaultBalanceStroops) {
+      return this.makeDeny(
+        'INSUFFICIENT_VAULT_BALANCE',
+        `Requested ${formatStroops(req.amountStroops, req.assetCode)} exceeds custodied vault balance ${formatStroops(session.vaultBalanceStroops, req.assetCode)}`,
+      );
+    }
+
+    const vaultAfter = checkedSubI128(session.vaultBalanceStroops, req.amountStroops);
     const remaining = checkedSubI128(session.windowCapStroops, newWindowSpent);
     const newTotal = checkedAddI128(session.totalSpentStroops, req.amountStroops);
-    if (remaining === null || newTotal === null) {
-      return this.makeDeny('ARITHMETIC_OVERFLOW', 'Total spend i128 overflow');
+    if (vaultAfter === null || remaining === null || newTotal === null) {
+      return this.makeDeny('ARITHMETIC_OVERFLOW', 'Vault or total spend i128 overflow');
     }
 
     const receiptHash = computeCanonicalReceiptHash(
@@ -543,11 +650,14 @@ export class StellarGatePolicyEngine {
     );
 
     if (mutate) {
+      session.vaultBalanceStroops = vaultAfter;
       session.windowStartLedger = windowStart;
       session.windowSpentStroops = newWindowSpent;
       session.totalSpentStroops = newTotal;
       session.expectedNonce = session.expectedNonce + 1n;
       session.txCount = session.txCount + 1n;
+      session.burstWindowStartTs = burstStart;
+      session.burstTxCount = burstCount + 1;
       session.lastReceiptHash = receiptHash;
     }
 
@@ -555,12 +665,15 @@ export class StellarGatePolicyEngine {
     const receipt: AuthorizationReceipt = {
       agent: session.agent,
       recipient: req.recipient,
+      token: session.token,
       amountStroops: req.amountStroops,
       amountFormatted: formatStroops(req.amountStroops, assetCode),
       nonce: req.nonce,
       ledger: req.currentLedger,
       remainingWindowStroops: remaining,
       remainingWindowFormatted: formatStroops(remaining, assetCode),
+      vaultBalanceAfterStroops: vaultAfter,
+      vaultBalanceAfterFormatted: formatStroops(vaultAfter, assetCode),
       challengeHash: req.challengeHash,
       receiptHash,
       idempotencyKey: req.idempotencyKey ?? `pay:${session.agent}:${req.nonce.toString()}`,
@@ -573,7 +686,7 @@ export class StellarGatePolicyEngine {
       allowed: true,
       reasonCode: 'AUTHORIZED',
       sorobanErrorCode: 0,
-      message: `Authorized ${receipt.amountFormatted} to ${receipt.recipient} (remaining window: ${receipt.remainingWindowFormatted})`,
+      message: `Authorized ${receipt.amountFormatted} to ${receipt.recipient} (vault remaining: ${receipt.vaultBalanceAfterFormatted})`,
       receipt,
     };
   }

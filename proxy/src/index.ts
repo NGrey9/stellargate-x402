@@ -4,6 +4,7 @@ export * from './strkey.ts';
 export * from './redactor.ts';
 export * from './ssrf-guard.ts';
 export * from './x402.ts';
+export * from './soroban-client.ts';
 export * from './ledger-store.ts';
 export * from './policy-engine.ts';
 export * from './http-proxy.ts';

@@ -1,32 +1,62 @@
 {
-  "schemaVersion": "1.0.0",
-  "generatedAtUtc": "2026-12-27T00:56:15.603Z",
+  "schemaVersion": "2.0.0",
+  "generatedAtUtc": "2026-12-31T00:22:39.590Z",
   "network": "stellar:testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "sorobanRpcUrl": "https://soroban-testnet.stellar.org",
   "horizonUrl": "https://horizon-testnet.stellar.org",
   "protocolVersion": 30,
+  "tokenSacAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "tokenSymbol": "XLM",
+  "deployLedger": 6530571,
+  "expiresAtLedger": 7030571,
   "wasmArtifact": {
     "file": "contracts/policy_guard/target/wasm32v1-none/release/stellargate_policy_guard.wasm",
-    "bytes": 14265,
-    "sha256": "1cf88670dca595c0a9b1095a42a9f7b9fa35ac35848917e0b5d880ed37112644"
+    "bytes": 21408,
+    "sha256": "1fe3b9a1f5dbf8fd6effff42affb105b110ffd326f875420a3699f4553ab4364"
   },
-  "contractId": "CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV",
-  "contractExplorerUrl": "https://stellar.expert/explorer/testnet/contract/CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV",
+  "contractId": "CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73",
+  "contractExplorerUrl": "https://stellar.expert/explorer/testnet/contract/CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73",
   "ephemeralPublicAccounts": {
-    "owner": "GBNUWAQMDR4LWPANMMNG4LS7DEFNPF4R5HJONUGCJEGW3KOUINOLA4SH",
-    "agent": "GADDPSX3SH76YQ3KMZWOTFE5RXN4UZHT3CSGK2EDHGWITGG2AYM2NUAW",
-    "merchant": "GCNO637PJB4RIFNY7GI2HSQDA3AK7MY5MA7O36UHR4SOGJSK75RHVRET",
-    "attackerBlocked": "GCTHKMI75FDTPC3LGGVAIF2QK3B4I7OEKSZ3ZPL5IDV3SZWN7ZOY6CNB",
+    "owner": "GCHA53QGSAFUCLRCJOZ5OEXJNV4LVTZ6QOPRAZHEI4TCTTSX5HFCWHW2",
+    "agent": "GBV2JHFYAF65NEOBCTHXZ2L2BZQYC636QRKE5CAE5XDGCZIGRUHYRJMQ",
+    "probeAgent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+    "merchant": "GA6MZ4MDZUTN4VKXTLDJL4SLJPO5YZ7RWBLBECPP3CCLGVZPYP7IJBGZ",
+    "attackerBlocked": "GDC2563EKH7P7TDGC3FVJB2RGX324Y2P6GCTCXQYBCP5LUKE5V5DLFEE",
     "secretKeyHandling": "RAM-only ephemeral Ed25519 signers; zero secret seeds persisted or logged"
+  },
+  "vaultConservationProof": {
+    "depositedStroops": "250000000",
+    "depositedFormatted": "25.0000000 XLM",
+    "settledToMerchantStroops": "5000000",
+    "settledToMerchantFormatted": "0.5000000 XLM",
+    "merchantHorizonDeltaStroops": "5000000",
+    "ownerRecoveredStroops": "245000000",
+    "ownerRecoveredFormatted": "24.5000000 XLM",
+    "finalPrimaryVaultBalanceStroops": "0",
+    "conservationExact": true
   },
   "authorizedMicropayment": {
     "amountStroops": "5000000",
     "amountFormatted": "0.5000000 XLM",
     "nonce": "0",
-    "ledger": 6461861,
-    "x402ChallengeHash": "8931a8071760a43157c29ccd764bdc8f282f6dc65cc98b72f4e7dcd33ce6175c",
-    "canonicalReceiptHash": "1081e1a6cc34ba88b5aa93cdec94bc8f7ae56284f18e64d45c74ad32dec4d7d8"
+    "ledger": 6530574,
+    "txHash": "fdd21931c8a583ee6d159939e21944ec7ffbc2f165630bed3f8ac0eb93c0d39d",
+    "x402ChallengeHash": "078f03c4d91fd6d9e2c9284561e5c23f263bea073debd8684b41b7b52e7e00be",
+    "canonicalReceiptHash": "ced60fa6958286fcae2ed27ffed6d21814ce3572bedd6bda361f80553990fb88"
+  },
+  "probeAgentSession": {
+    "agent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+    "status": "ACTIVE_UNREVOKED",
+    "depositedStroops": "10000000",
+    "settledStroops": "1000000",
+    "liveVaultBalanceStroops": "9000000",
+    "liveVaultBalanceFormatted": "0.9000000 XLM",
+    "expectedNonce": "1",
+    "settledLedger": 6530579,
+    "settledTxHash": "f240c58dc9e620e38946bff17b14449f3f5add9202150ae88a94e3f98ea7191c",
+    "settledChallengeHash": "4b69bf47616f0ee37c5dc6ad46655fafbe98bb86bfbe02fd531c5bdb4cd4c237",
+    "settledReceiptHash": "49e41219d18ec3a30cb04811340eb7ac7a2a01f87679755f38eeed824c9a6332"
   },
   "attackSimulationProof": {
     "attackScenario": "Prompt-injected 25.0 XLM drain to non-allowlisted attacker address",
@@ -34,73 +64,163 @@
     "sorobanRpcError": "HostError: Error(Contract, #9)",
     "blockedOnChain": true
   },
+  "liveVmAttackProbes": {
+    "revokedAgentBlocked_4": {
+      "agent": "GBV2JHFYAF65NEOBCTHXZ2L2BZQYC636QRKE5CAE5XDGCZIGRUHYRJMQ",
+      "scenario": "Post-revoke 0.10 XLM attempt on primary agent",
+      "expectedError": "Error(Contract, #4) [SessionRevoked]",
+      "sorobanRpcError": "HostError: Error(Contract, #4)",
+      "blockedOnChain": true
+    },
+    "allowlistBlocked_9": {
+      "agent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+      "scenario": "Prompt-injection transfer to non-allowlisted attacker on active probeAgent",
+      "expectedError": "Error(Contract, #9) [RecipientNotAllowed]",
+      "sorobanRpcError": "HostError: Error(Contract, #9)",
+      "blockedOnChain": true
+    },
+    "perTxCapBlocked_10": {
+      "agent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+      "scenario": "10.00 XLM payment exceeding 5.00 XLM per-tx cap on active probeAgent",
+      "expectedError": "Error(Contract, #10) [ExceedsPerTxCap]",
+      "sorobanRpcError": "HostError: Error(Contract, #10)",
+      "blockedOnChain": true
+    },
+    "insufficientVaultBlocked_15": {
+      "agent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+      "scenario": "2.00 XLM payment exceeding 0.90 XLM live vault balance on active probeAgent",
+      "expectedError": "Error(Contract, #15) [InsufficientVaultBalance]",
+      "sorobanRpcError": "HostError: Error(Contract, #15)",
+      "blockedOnChain": true
+    },
+    "replayChallengeBlocked_16": {
+      "agent": "GA4JJ66VRHKHV6IZBYLWTCTCQZOUSTTEXCCRGY5EMVWOJKSILIZRD3PX",
+      "scenario": "Duplicate x402 challenge retry with incremented nonce=1 on active probeAgent",
+      "expectedError": "Error(Contract, #16) [ChallengeAlreadySettled]",
+      "sorobanRpcError": "HostError: Error(Contract, #16)",
+      "blockedOnChain": true
+    }
+  },
   "transactions": [
     {
       "step": "friendbot_fund_owner",
-      "hash": "9ff7c8a23fb817cd3ac08a7d9e46ed73a25e4b42fd58152a1c9041283974f99c",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9ff7c8a23fb817cd3ac08a7d9e46ed73a25e4b42fd58152a1c9041283974f99c"
+      "hash": "7d37bfa6a693c8a4886d34809c4c9def5863ba063211aff8d06be326d7a0eb77",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/7d37bfa6a693c8a4886d34809c4c9def5863ba063211aff8d06be326d7a0eb77"
     },
     {
       "step": "friendbot_fund_agent",
-      "hash": "f4dbd842822994b9587ae482352596af9f35713b1f225668fde499085d9a77e8",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f4dbd842822994b9587ae482352596af9f35713b1f225668fde499085d9a77e8"
+      "hash": "4f6d3105342ff42fc9b0809637f6562c4dbd51fcdfcfcf375a02773f027a3597",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4f6d3105342ff42fc9b0809637f6562c4dbd51fcdfcfcf375a02773f027a3597"
+    },
+    {
+      "step": "friendbot_fund_probe_agent",
+      "hash": "aadd1df81a5323df48fc83ac6e0774a6d2e7c77efea0dd6a800809d5a5cc6b6c",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/aadd1df81a5323df48fc83ac6e0774a6d2e7c77efea0dd6a800809d5a5cc6b6c"
     },
     {
       "step": "friendbot_fund_merchant",
-      "hash": "94b5d890a807bfceb556c352c7f9b14a1e675d268b1f2bc31c76707d2ffb88b8",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/94b5d890a807bfceb556c352c7f9b14a1e675d268b1f2bc31c76707d2ffb88b8"
+      "hash": "1dc1721c9a34b05018b6d215eee8c23f5c30ea6fd515ca31795a61a834116ea1",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1dc1721c9a34b05018b6d215eee8c23f5c30ea6fd515ca31795a61a834116ea1"
     },
     {
       "step": "soroban_upload_wasm",
       "label": "soroban_upload_wasm",
-      "txHash": "f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03",
-      "ledger": 6461858,
-      "feeStroops": 9937039,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03",
-      "simReturnValueXdr": "AAAADQAAACAc+IZw3KWVwKmxCVpCqfe5+jWsNYSJF+C12IDtNxEmRA=="
+      "txHash": "1388f0b37431292ddd77b0fecc7d74bb43a3d6ee64990b0240637678bedbe58c",
+      "ledger": 6530570,
+      "feeStroops": 28858245,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1388f0b37431292ddd77b0fecc7d74bb43a3d6ee64990b0240637678bedbe58c",
+      "simReturnValueXdr": "AAAADQAAACAf47mh9dv4/W7//0Kv+xBbEQ/9Mm+HVCCjaZ9FU6tDZA==",
+      "resultXdr": "AAAAAAF+t+gAAAAAAAAAAQAAAAAAAAAYAAAAAIjeRwSs13A3qu1O0zCnydiMx4yMHB2jvh7pBWwbOSS1AAAAAA=="
     },
     {
       "step": "soroban_deploy_policy_guard",
       "label": "soroban_deploy_policy_guard",
-      "txHash": "88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a",
-      "ledger": 6461859,
-      "feeStroops": 31321,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a",
-      "simReturnValueXdr": "AAAAEgAAAAG1QZw/l8YBHhbNBpjPzRoOR5cC5kMvNrP45PH5xm8CPA=="
+      "txHash": "8870fde4033a9e121fa4631e534027be032410fbc1b0b8202a20d5a602fbe891",
+      "ledger": 6530571,
+      "feeStroops": 48959,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8870fde4033a9e121fa4631e534027be032410fbc1b0b8202a20d5a602fbe891",
+      "simReturnValueXdr": "AAAAEgAAAAHdX/CjiydxHhKqUOjdSHHWCRGz1XxUTm3JIXJVWY4phA==",
+      "resultXdr": "AAAAAAAAZP0AAAAAAAAAAQAAAAAAAAAYAAAAAHXS18YcG36p5KqOHsQzK9oAzl8PeMfzuzI7oido4CbNAAAAAA=="
     },
     {
       "step": "soroban_init_policy",
       "label": "soroban_init_policy",
-      "txHash": "4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007",
-      "ledger": 6461860,
-      "feeStroops": 115264,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007",
-      "simReturnValueXdr": "AAAAEQAAAAEAAAAPAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAAJrvb+9IeRQVuPmRo8oDBsCvsx1gPu36h48k4yZK/2J6AAAADwAAAA5leHBlY3RlZF9ub25jZQAAAAAABQAAAAAAAAAAAAAADwAAABFleHBpcmVzX2F0X2xlZGdlcgAAAAAAAAMAZCBDAAAADwAAABFsYXN0X3JlY2VpcHRfaGFzaAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAAAABW93bmVyAAAAAAAAEgAAAAAAAAAAW0sCDBx4uzwNYxpuLl8ZCteXkenS5tDCSQ1tqdRDXLAAAAAPAAAABnBhdXNlZAAAAAAAAAAAAAAAAAAPAAAAEnBlcl90eF9jYXBfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAAL68IAAAAAPAAAAB3Jldm9rZWQAAAAAAAAAAAAAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAAAAAAADwAAABJ3aW5kb3dfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAI8NGAAAAADwAAAA53aW5kb3dfbGVkZ2VycwAAAAAAAwAAQ4AAAAAPAAAAFHdpbmRvd19zcGVudF9zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAAE3dpbmRvd19zdGFydF9sZWRnZXIAAAAAAwBimaM="
+      "txHash": "1e2617b64e5d425d6a4767138dd224902bc87f97ea79f16b4522e3459c8f9938",
+      "ledger": 6530572,
+      "feeStroops": 280897,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1e2617b64e5d425d6a4767138dd224902bc87f97ea79f16b4522e3459c8f9938",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAVAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAGuknLgBfdaRwRTPfOl6DmGBe36EVE6IBO3GYWUGjQ+IAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAADzM8YPNJt5VV5rGlfJLS93cZ/GwVhIJ79iEs1cvw/6EAAAADwAAAA5idXJzdF90eF9jb3VudAAAAAAAAwAAAAAAAAAPAAAAEWJ1cnN0X3dpbmRvd19zZWNzAAAAAAAABQAAAAAAAAA8AAAADwAAABVidXJzdF93aW5kb3dfc3RhcnRfdHMAAAAAAAAFAAAAAGs1oCUAAAAPAAAADmV4cGVjdGVkX25vbmNlAAAAAAAFAAAAAAAAAAAAAAAPAAAAEWV4cGlyZXNfYXRfbGVkZ2VyAAAAAAAAAwBrRysAAAAPAAAAEWxhc3RfcmVjZWlwdF9oYXNoAAAAAAAADQAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AAAANbWF4X2J1cnN0X3R4cwAAAAAAAAMAAAAFAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAI4O7gaQC0EuIkuz1xLpbXi6zz6DnxBk5EcmKc5X6corAAAADwAAAAZwYXVzZWQAAAAAAAAAAAAAAAAADwAAABJwZXJfdHhfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAdyZXZva2VkAAAAAAAAAAAAAAAADwAAAAV0b2tlbgAAAAAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAAAAAAADwAAABV2YXVsdF9iYWxhbmNlX3N0cm9vcHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAAAAAAAA8AAAASd2luZG93X2NhcF9zdHJvb3BzAAAAAAAKAAAAAAAAAAAAAAAACPDRgAAAAA8AAAAOd2luZG93X2xlZGdlcnMAAAAAAAMAAEOAAAAADwAAABR3aW5kb3dfc3BlbnRfc3Ryb29wcwAAAAoAAAAAAAAAAAAAAAAAAAAAAAAADwAAABN3aW5kb3dfc3RhcnRfbGVkZ2VyAAAAAAMAY6YL",
+      "resultXdr": "AAAAAAADeZcAAAAAAAAAAQAAAAAAAAAYAAAAAAYCsF3zeiMaCx5bsX7Tts5nFMhmcg06V9kY/0WjZ/XJAAAAAA=="
+    },
+    {
+      "step": "soroban_deposit_vault",
+      "label": "soroban_deposit_vault",
+      "txHash": "e6fa9635ed77793ae4a622f05af400de1ec17b771a5fcdc909a5a07fd0f589e5",
+      "ledger": 6530573,
+      "feeStroops": 255009,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e6fa9635ed77793ae4a622f05af400de1ec17b771a5fcdc909a5a07fd0f589e5",
+      "simReturnValueXdr": "AAAACgAAAAAAAAAAAAAAAA7msoA=",
+      "resultXdr": "AAAAAAADI4IAAAAAAAAAAQAAAAAAAAAYAAAAAPMccQ/cRRnh/aBNhfEAAQvQe1kSBr33u0kGwBKGdGIoAAAAAA=="
     },
     {
       "step": "soroban_authorize_payment",
       "label": "soroban_authorize_payment",
-      "txHash": "30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28",
-      "ledger": 6461861,
-      "feeStroops": 21079,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28",
-      "simReturnValueXdr": "AAAAEQAAAAEAAAAHAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAAA5hbW91bnRfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAABmxlZGdlcgAAAAAAAwBimaQAAAAPAAAABW5vbmNlAAAAAAAABQAAAAAAAAAAAAAADwAAAAxyZWNlaXB0X2hhc2gAAAANAAAAIKgCCEE8de3NgMKROC6l2xPsUjI1q5+ur6Ep+n9zKwrbAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAACa72/vSHkUFbj5kaPKAwbAr7MdYD7t+oePJOMmSv9iegAAAA8AAAAYcmVtYWluaW5nX3dpbmRvd19zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAikhkA="
+      "txHash": "fdd21931c8a583ee6d159939e21944ec7ffbc2f165630bed3f8ac0eb93c0d39d",
+      "ledger": 6530574,
+      "feeStroops": 182024,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/fdd21931c8a583ee6d159939e21944ec7ffbc2f165630bed3f8ac0eb93c0d39d",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAJAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAGuknLgBfdaRwRTPfOl6DmGBe36EVE6IBO3GYWUGjQ+IAAAADwAAAA5hbW91bnRfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAABmxlZGdlcgAAAAAAAwBjpg0AAAAPAAAABW5vbmNlAAAAAAAABQAAAAAAAAAAAAAADwAAAAxyZWNlaXB0X2hhc2gAAAANAAAAIBtOPX/4Lr2BBSt+oOWWdUxFf9Isy+PojauaLQUAIvvlAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAAA8zPGDzSbeVVeaxpXyS0vd3GfxsFYSCe/YhLNXL8P+hAAAAA8AAAAYcmVtYWluaW5nX3dpbmRvd19zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAikhkAAAAAPAAAABXRva2VuAAAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAbdmF1bHRfYmFsYW5jZV9hZnRlcl9zdHJvb3BzAAAAAAoAAAAAAAAAAAAAAAAOmmdA",
+      "resultXdr": "AAAAAAACLIsAAAAAAAAAAQAAAAAAAAAYAAAAAEH3Uyu4D0rA3G/njJVNKbN2KxoIfNzwN+uJ9ojosPAeAAAAAA=="
     },
     {
       "step": "soroban_revoke_session",
       "label": "soroban_revoke_session",
-      "txHash": "ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3",
-      "ledger": 6461862,
-      "feeStroops": 21273,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3",
-      "simReturnValueXdr": "AAAAEQAAAAEAAAAPAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAAY3yvuR/+xDamZs6ZSdjdvKZPPYpGVogzmsiZjaBhmmAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAAJrvb+9IeRQVuPmRo8oDBsCvsx1gPu36h48k4yZK/2J6AAAADwAAAA5leHBlY3RlZF9ub25jZQAAAAAABQAAAAAAAAABAAAADwAAABFleHBpcmVzX2F0X2xlZGdlcgAAAAAAAAMAZCBDAAAADwAAABFsYXN0X3JlY2VpcHRfaGFzaAAAAAAAAA0AAAAgEIHhpsw0uoi1qpPN7JS8j3rlYoTxjmTUXHStMt7E19gAAAAPAAAABW93bmVyAAAAAAAAEgAAAAAAAAAAW0sCDBx4uzwNYxpuLl8ZCteXkenS5tDCSQ1tqdRDXLAAAAAPAAAABnBhdXNlZAAAAAAAAAAAAAEAAAAPAAAAEnBlcl90eF9jYXBfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAAL68IAAAAAPAAAAB3Jldm9rZWQAAAAAAAAAAAEAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAABAAAADwAAABJ3aW5kb3dfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAI8NGAAAAADwAAAA53aW5kb3dfbGVkZ2VycwAAAAAAAwAAQ4AAAAAPAAAAFHdpbmRvd19zcGVudF9zdHJvb3BzAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAAE3dpbmRvd19zdGFydF9sZWRnZXIAAAAAAwBimaQ="
+      "txHash": "40223dc8af47c94d3abfd59e6054cb682192c4aae01dc389494941423d6c0fa6",
+      "ledger": 6530575,
+      "feeStroops": 27136,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/40223dc8af47c94d3abfd59e6054cb682192c4aae01dc389494941423d6c0fa6",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAVAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAAGuknLgBfdaRwRTPfOl6DmGBe36EVE6IBO3GYWUGjQ+IAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAADzM8YPNJt5VV5rGlfJLS93cZ/GwVhIJ79iEs1cvw/6EAAAADwAAAA5idXJzdF90eF9jb3VudAAAAAAAAwAAAAEAAAAPAAAAEWJ1cnN0X3dpbmRvd19zZWNzAAAAAAAABQAAAAAAAAA8AAAADwAAABVidXJzdF93aW5kb3dfc3RhcnRfdHMAAAAAAAAFAAAAAGs1oCoAAAAPAAAADmV4cGVjdGVkX25vbmNlAAAAAAAFAAAAAAAAAAEAAAAPAAAAEWV4cGlyZXNfYXRfbGVkZ2VyAAAAAAAAAwBrRysAAAAPAAAAEWxhc3RfcmVjZWlwdF9oYXNoAAAAAAAADQAAACDO1g+mlYKG/K4u0n/+1tIYFM41cr7da9o2H4BVOZD7iAAAAA8AAAANbWF4X2J1cnN0X3R4cwAAAAAAAAMAAAAFAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAI4O7gaQC0EuIkuz1xLpbXi6zz6DnxBk5EcmKc5X6corAAAADwAAAAZwYXVzZWQAAAAAAAAAAAABAAAADwAAABJwZXJfdHhfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAdyZXZva2VkAAAAAAAAAAABAAAADwAAAAV0b2tlbgAAAAAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAABMS0AAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAABAAAADwAAABV2YXVsdF9iYWxhbmNlX3N0cm9vcHMAAAAAAAAKAAAAAAAAAAAAAAAADppnQAAAAA8AAAASd2luZG93X2NhcF9zdHJvb3BzAAAAAAAKAAAAAAAAAAAAAAAACPDRgAAAAA8AAAAOd2luZG93X2xlZGdlcnMAAAAAAAMAAEOAAAAADwAAABR3aW5kb3dfc3BlbnRfc3Ryb29wcwAAAAoAAAAAAAAAAAAAAAAATEtAAAAADwAAABN3aW5kb3dfc3RhcnRfbGVkZ2VyAAAAAAMAY6YM",
+      "resultXdr": "AAAAAAAAG0QAAAAAAAAAAQAAAAAAAAAYAAAAAH7GYbfY3CYv1AVrfj1nry1PZmCse7VjU9O1PmkYDZLlAAAAAA=="
     },
     {
-      "step": "horizon_x402_payment_settlement",
-      "label": "horizon_x402_payment_settlement",
-      "txHash": "a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0",
-      "ledger": 6461863,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0"
+      "step": "soroban_withdraw_owner",
+      "label": "soroban_withdraw_owner",
+      "txHash": "7b3d56838c0bf1acab62f694d2fcab9cefa5ce2774eb37ae9e73dca5d8fda7d6",
+      "ledger": 6530576,
+      "feeStroops": 29439,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/7b3d56838c0bf1acab62f694d2fcab9cefa5ce2774eb37ae9e73dca5d8fda7d6",
+      "simReturnValueXdr": "AAAACgAAAAAAAAAAAAAAAAAAAAA=",
+      "resultXdr": "AAAAAAAAJSQAAAAAAAAAAQAAAAAAAAAYAAAAACKGhEVz79v+AyZymDfg4TEm/88zsSY/awlFAXQyff6tAAAAAA=="
+    },
+    {
+      "step": "soroban_init_probe_policy",
+      "label": "soroban_init_probe_policy",
+      "txHash": "02fcb486fa9476579ded6c2f8f66df0a60519aa8905dfbf82e7831c122865c63",
+      "ledger": 6530577,
+      "feeStroops": 280897,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/02fcb486fa9476579ded6c2f8f66df0a60519aa8905dfbf82e7831c122865c63",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAVAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAADiU+9WJ1Hr5GQ4XaYpihl1JTmS4hRNjpGVs5KpIWjMRAAAADwAAABJhbGxvd2VkX3JlY2lwaWVudHMAAAAAABAAAAABAAAAAQAAABIAAAAAAAAAADzM8YPNJt5VV5rGlfJLS93cZ/GwVhIJ79iEs1cvw/6EAAAADwAAAA5idXJzdF90eF9jb3VudAAAAAAAAwAAAAAAAAAPAAAAEWJ1cnN0X3dpbmRvd19zZWNzAAAAAAAABQAAAAAAAAA8AAAADwAAABVidXJzdF93aW5kb3dfc3RhcnRfdHMAAAAAAAAFAAAAAGs1oD4AAAAPAAAADmV4cGVjdGVkX25vbmNlAAAAAAAFAAAAAAAAAAAAAAAPAAAAEWV4cGlyZXNfYXRfbGVkZ2VyAAAAAAAAAwBrRysAAAAPAAAAEWxhc3RfcmVjZWlwdF9oYXNoAAAAAAAADQAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AAAANbWF4X2J1cnN0X3R4cwAAAAAAAAMAAAAFAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAI4O7gaQC0EuIkuz1xLpbXi6zz6DnxBk5EcmKc5X6corAAAADwAAAAZwYXVzZWQAAAAAAAAAAAAAAAAADwAAABJwZXJfdHhfY2FwX3N0cm9vcHMAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAdyZXZva2VkAAAAAAAAAAAAAAAADwAAAAV0b2tlbgAAAAAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAPAAAAE3RvdGFsX3NwZW50X3N0cm9vcHMAAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAPAAAACHR4X2NvdW50AAAABQAAAAAAAAAAAAAADwAAABV2YXVsdF9iYWxhbmNlX3N0cm9vcHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAAAAAAAA8AAAASd2luZG93X2NhcF9zdHJvb3BzAAAAAAAKAAAAAAAAAAAAAAAACPDRgAAAAA8AAAAOd2luZG93X2xlZGdlcnMAAAAAAAMAAEOAAAAADwAAABR3aW5kb3dfc3BlbnRfc3Ryb29wcwAAAAoAAAAAAAAAAAAAAAAAAAAAAAAADwAAABN3aW5kb3dfc3RhcnRfbGVkZ2VyAAAAAAMAY6YQ",
+      "resultXdr": "AAAAAAADeZcAAAAAAAAAAQAAAAAAAAAYAAAAACWtIYi9xFvWzG5wd8mlZxAwqNQkYm+J1PKV2fTKheW6AAAAAA=="
+    },
+    {
+      "step": "soroban_deposit_probe_vault",
+      "label": "soroban_deposit_probe_vault",
+      "txHash": "aad2d7aee7a4c4cc276b7e722275506a203911b235d943266969bc9e4f20f8fc",
+      "ledger": 6530578,
+      "feeStroops": 29764,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/aad2d7aee7a4c4cc276b7e722275506a203911b235d943266969bc9e4f20f8fc",
+      "simReturnValueXdr": "AAAACgAAAAAAAAAAAAAAAACYloA=",
+      "resultXdr": "AAAAAAAAJmkAAAAAAAAAAQAAAAAAAAAYAAAAAFQgRANr/VSI8iO6gfw/UaYFVKjKSZDC1EQq2W1HUBV/AAAAAA=="
+    },
+    {
+      "step": "soroban_authorize_probe_payment",
+      "label": "soroban_authorize_probe_payment",
+      "txHash": "f240c58dc9e620e38946bff17b14449f3f5add9202150ae88a94e3f98ea7191c",
+      "ledger": 6530579,
+      "feeStroops": 182024,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f240c58dc9e620e38946bff17b14449f3f5add9202150ae88a94e3f98ea7191c",
+      "simReturnValueXdr": "AAAAEQAAAAEAAAAJAAAADwAAAAVhZ2VudAAAAAAAABIAAAAAAAAAADiU+9WJ1Hr5GQ4XaYpihl1JTmS4hRNjpGVs5KpIWjMRAAAADwAAAA5hbW91bnRfc3Ryb29wcwAAAAAACgAAAAAAAAAAAAAAAAAPQkAAAAAPAAAABmxlZGdlcgAAAAAAAwBjphIAAAAPAAAABW5vbmNlAAAAAAAABQAAAAAAAAAAAAAADwAAAAxyZWNlaXB0X2hhc2gAAAANAAAAIF0xbna2hthr04bYbNaX5riMWzWC3eEe3avyCIKcpbfvAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAAA8zPGDzSbeVVeaxpXyS0vd3GfxsFYSCe/YhLNXL8P+hAAAAA8AAAAYcmVtYWluaW5nX3dpbmRvd19zdHJvb3BzAAAACgAAAAAAAAAAAAAAAAjhj0AAAAAPAAAABXRva2VuAAAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAbdmF1bHRfYmFsYW5jZV9hZnRlcl9zdHJvb3BzAAAAAAoAAAAAAAAAAAAAAAAAiVRA",
+      "resultXdr": "AAAAAAACLIsAAAAAAAAAAQAAAAAAAAAYAAAAAJMz1OlAIRVWVnzT57AjNruswr+tk7S04xBBn9UTTebMAAAAAA=="
     }
   ]
 }

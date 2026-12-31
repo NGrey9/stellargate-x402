@@ -1,6 +1,6 @@
 {
   "name": "@stellargate/x402-policy-proxy",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Zero-runtime-dependency Node 24 TypeScript x402 Autonomous Payment Policy Proxy & Native stdio MCP Server for Stellar Soroban.",
   "type": "module",
   "license": "MIT",

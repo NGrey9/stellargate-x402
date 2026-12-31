@@ -1,60 +1,56 @@
-# DoraHacks Submission Draft — Stellar Hacks: Full Orbit
+# DoraHacks Submission Draft — Stellar Hacks: Full Orbit (v2.0)
 
 ## Project Name
-**StellarGate x402 Policy Guard**
+**StellarGate x402 Policy Guard v2.0**
 
 ## Public Links
 - **Open-Source Repository (MIT):** `https://github.com/NGrey9/stellargate-x402`
-- **Live Interactive Browser Workbench (GitHub Pages, Strict-CSP Offline):** `https://ngrey9.github.io/stellargate-x402/`
-- **Live Stellar Testnet Contract (Protocol 30):** `https://stellar.expert/explorer/testnet/contract/CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV`
+- **Live Stellar Testnet RPC Console (GitHub Pages):** `https://ngrey9.github.io/stellargate-x402/`
+- **Live Stellar Testnet Protocol 30 SAC Vault Contract:** `https://stellar.expert/explorer/testnet/contract/CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73`
+- **Console Screenshot:** `https://raw.githubusercontent.com/NGrey9/stellargate-x402/main/docs/screenshot-console.png`
 
 ## Tagline
-On-chain Soroban Protocol 30 Delegated AI Agent Spending-Cap & Allowlist Vault + Zero-Dependency Node 24 x402 Payment Policy Proxy & Native `stdio` MCP Server.
+Protocol 30 Non-Custodial SEP-41 SAC Vault + On-Chain Exactly-Once x402 Settlement Lock + Zero-Dependency Node 24 x402 Policy Proxy, Merchant Verifier & 5-Tool `stdio` MCP Server + Live Testnet RPC Browser Console.
 
 ## Problem Statement
-HTTP `402 Payment Required` (`x402`) unlocks autonomous per-request micropayments for AI agents on Stellar, but giving an autonomous agent direct signing authority exposes treasuries to three critical risks:
-1. **Prompt-injection wallet drains** redirecting funds to attacker addresses or exceeding budgets.
-2. **Runaway retry loops** burning balances through repetitive paid API calls.
-3. **Secret seed exfiltration** where raw or Base64/URL-encoded Stellar `S...` seeds leak into LLM context windows or MCP logs.
+HTTP `402 Payment Required` (`x402`) lets autonomous AI agents pay APIs and oracles per request on Stellar, but giving an agent a signing key holding funds exposes treasuries to four failure modes:
+1. **Advisory-only bypass & prompt-injection drains** where a compromised agent sends its own EOA balance directly to an attacker.
+2. **Retry double-charging** where a timeout causes an agent to pay the same x402 invoice twice.
+3. **Runaway retry loops** draining treasuries through rapid repeated requests.
+4. **Secret seed exfiltration** where raw or Base64/URL-encoded Stellar `S...` seeds leak into LLM context windows or MCP logs.
 
-## Solution Overview
-**StellarGate x402 Policy Guard** provides full-stack defense-in-depth across three tightly integrated layers with **4-way cryptographic hash parity**:
+## Solution Overview (v2.0)
+**StellarGate x402 Policy Guard v2.0** combines true on-chain SEP-41 token custody with zero-dependency developer infrastructure:
 
-1. **Soroban Protocol 30 Rust Smart Contract (`contracts/policy_guard/`):**
-   - `soroban-sdk = "30.1.0"` (`#![no_std]`), reproducible from source via `stellar contract build --manifest-path contracts/policy_guard/Cargo.toml` (`14,265 bytes` optimized `wasm32v1-none` with `stellar-cli v30.1.0`; zero binary `.wasm` bloat committed to git, SHA-256 + 9 live Testnet tx hashes recorded in `proofs/testnet-proof.json`).
-   - Enforces owner-delegated `per_tx_cap_stroops`, rolling `window_cap_stroops` across exact-multiple `window_ledgers` rollovers (preventing boundary-sliding abuse), bounded `allowed_recipients` (`<= 32`), `expires_at_ledger`, strictly monotonic `uint64` replay nonces (preserved across re-delegation), `checked_add`/`checked_sub` overflow protection, mandatory `owner.require_auth()` / `agent.require_auth()`, and instant `set_paused()` / `revoke_session()` emergency kill-switches.
-   - Verified with **16/16 passing `cargo test` unit & adversarial security tests**.
-2. **Zero-Dependency Node 24 TypeScript x402 Proxy & Native `stdio` MCP Server (`proxy/`):**
-   - `"dependencies": {}` (`0` runtime packages; pure Node 24 built-ins `node:crypto`, `node:sqlite`, `node:http`, `node:dns`).
-   - Exact `BigInt` stroop math (`1 XLM = 10_000_000n stroops`, zero floating-point).
-   - Full x402 v2 (`PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, `PAYMENT-RESPONSE`) + legacy `X-PAYMENT` support.
-   - Pure-Node Stellar StrKey (`G...`/`S...`/`C...` CRC16-XModem) & Protocol 30 XDR transaction signer.
-   - **SQLite WAL** idempotency store + **SHA-256 tamper-evident audit chain** + **anti-infinite-loop circuit breaker** + **strict SSRF guard** (IPv4/IPv6/mapped/obfuscated/DNS-rebinding/3xx redirect check) + **3-Layer Zero-Leak Secret Redactor** (raw, Base64/URL-encoded, and deep structural scrubbing).
-   - Native `stdio` MCP server exposing `stellargate_check_policy`, `stellargate_evaluate_x402_quote`, `stellargate_verify_receipt`, and `stellargate_revoke_session`.
-   - Verified with **37/37 passing `npm test` tests** (including GH013 secret, Stellar `S...` seed, local-path & SHA-pinned CI hygiene regressions) and **strict `npm run typecheck` (`0` errors)**.
-3. **Interactive Dark-Mode Offline Browser Workbench (`docs/`) + `AGENTS.md`:**
-   - Strict CSP (`connect-src 'none'`), `0` CDN calls, `0` `innerHTML`, `0` inline handlers/styles.
-   - Lets judges test all 3 x402 scenarios (Valid `0.50 XLM` micropayment, Prompt-injection `25.00 XLM` drain block, Owner Emergency Revoke kill-switch), inspect the live SHA-256 audit chain, and download XSS-safe HTML/JSON audit reports.
-   - Verified by automated **Playwright Chromium subpath audit** at `1440x900` and `390x844` (`0px` overflow, `0` console/page/network errors, active XSS probe `window.__xss === undefined`).
+1. **Protocol 30 Non-Custodial SEP-41 SAC Vault (`contracts/policy_guard/src/lib.rs`):**
+   - Built with `soroban-sdk = "30.1.0"`, `stellar-cli v30.1.0`, `wasm32v1-none` (`21,408 bytes` optimized, 12 exported functions).
+   - **Real Token Custody (`soroban_sdk::token::Client`):** Owner deposits XLM/USDC SAC via `deposit()`. Delegated AI agent holds `0` treasury balance and executes atomic vault-to-merchant payouts via `authorize_payment()`. Owner can revoke instantaneously (`revoke_session()`) and recover 100% of remaining funds (`withdraw_owner()`).
+   - **Hard On-Chain Guardrails:** Immutable per-session token binding, per-tx cap (`#10`), exact-multiple rolling window cap (`#11`), allowlist (`#9`), vault solvency (`#15`), **exactly-once `SettledChallenge` anti-double-pay lock (`#16`)**, **on-chain burst velocity guard (`#17`)**, ~30-day persistent & instance `extend_ttl`, and `get_settlement_receipt()` finality lookup.
+   - **24/24 passing `cargo test --locked` unit & adversarial tests** (`0` warnings).
+2. **Zero-Dependency Node 24 TypeScript x402 Proxy, Merchant Verifier & 5-Tool `stdio` MCP Server (`proxy/`):**
+   - Strictly `"dependencies": {}` (`0` runtime packages; pure Node 24 built-ins).
+   - Reusable `proxy/src/soroban-client.ts` with 7-day `getEvents` retention clamping, pure XDR `ScVal` decoding, and on-chain `verifyOnChainX402Settlement()` checking both Soroban RPC and Horizon.
+   - Built-in HTTP `402` merchant demo (`GET /v1/demo-paid-api/xlm-oracle`) + on-chain settlement verifier (`POST /v1/x402/verify-settlement`) with txHash replay lock (`HTTP 409`).
+   - 5 native `stdio` MCP tools (`stellargate_check_policy`, `stellargate_evaluate_x402_quote`, `stellargate_verify_receipt`, `stellargate_revoke_session`, `stellargate_verify_testnet_tx`) protected by the 3-Layer Zero-Leak Secret Redactor, SSRF guard, SQLite WAL audit chain, and anti-loop circuit breaker.
+   - **45/45 passing `npm test` tests** and **0 `tsc` errors**.
+3. **Live Stellar Testnet RPC Browser Console (`docs/`):**
+   - Queries LIVE `https://soroban-testnet.stellar.org` and `https://horizon-testnet.stellar.org` directly from the browser (zero wallet extension, strict allowlisted CSP, 0 CDNs, 0 `innerHTML`).
+   - Displays live Testnet ledger, live `0.9000000 XLM` active `probeAgent` vault balance, verified `25.00 == 0.50 + 24.50` SAC conservation, inline SVG architecture diagram, and one-click **Live Soroban VM Attack Probes (`#4`, `#9`, `#10`, `#15`, `#16`)**, paired with a clearly labeled Client-Side Policy Sandbox.
+   - Verified by Playwright Chromium audit at `1440x900` & `390x844` (`0px` overflow, `0` console/warning/page/HTTP/CSP errors, active XSS probe clean).
 
-## Live Stellar Testnet Proofs (Protocol 30)
+## Live Stellar Testnet Proofs (Protocol 30 v2.0)
+- **Deployed SAC Vault Contract ID:** `CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73`
+- **WASM SHA-256 (`21,408 bytes`):** `1fe3b9a1f5dbf8fd6effff42affb105b110ffd326f875420a3699f4553ab4364`
+- **Upload WASM (`Ledger 6530570`):** `https://stellar.expert/explorer/testnet/tx/1388f0b37431292ddd77b0fecc7d74bb43a3d6ee64990b0240637678bedbe58c`
+- **Deploy Vault (`Ledger 6530571`):** `https://stellar.expert/explorer/testnet/tx/8870fde4033a9e121fa4631e534027be032410fbc1b0b8202a20d5a602fbe891`
+- **`init_policy` (`Ledger 6530572`):** `https://stellar.expert/explorer/testnet/tx/1e2617b64e5d425d6a4767138dd224902bc87f97ea79f16b4522e3459c8f9938`
+- **`deposit` `25.00 XLM` Real SAC (`Ledger 6530573`):** `https://stellar.expert/explorer/testnet/tx/e6fa9635ed77793ae4a622f05af400de1ec17b771a5fcdc909a5a07fd0f589e5`
+- **`authorize_payment` `0.50 XLM` Atomic Vault->Merchant (`Ledger 6530574`, `+0.50 XLM` verified on Horizon):** `https://stellar.expert/explorer/testnet/tx/fdd21931c8a583ee6d159939e21944ec7ffbc2f165630bed3f8ac0eb93c0d39d`
+- **`revoke_session` (`Ledger 6530575`):** `https://stellar.expert/explorer/testnet/tx/40223dc8af47c94d3abfd59e6054cb682192c4aae01dc389494941423d6c0fa6`
+- **`withdraw_owner` `24.50 XLM` Exact Recovery (`Ledger 6530576`):** `https://stellar.expert/explorer/testnet/tx/7b3d56838c0bf1acab62f694d2fcab9cefa5ce2774eb37ae9e73dca5d8fda7d6`
+- **`probeAgent` Active Session (`0.90 XLM` Live Vault, `Ledger 6530579`):** `https://stellar.expert/explorer/testnet/tx/f240c58dc9e620e38946bff17b14449f3f5add9202150ae88a94e3f98ea7191c`
+- **Live Soroban VM Attack Rejections Verified:** `#4 SessionRevoked`, `#9 RecipientNotAllowed`, `#10 ExceedsPerTxCap`, `#15 InsufficientVaultBalance`, `#16 ChallengeAlreadySettled`.
 
-- **Deployed Soroban Contract ID:** `CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV`
-  - Explorer: `https://stellar.expert/explorer/testnet/contract/CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV`
-- **Compiled WASM SHA-256 (`14,265 bytes`):** `1cf88670dca595c0a9b1095a42a9f7b9fa35ac35848917e0b5d880ed37112644`
-- **Upload WASM Tx (`Ledger 6461858`):** `https://stellar.expert/explorer/testnet/tx/f746cc9cac7bf72c6b7120647fd5e077e1c995a626eb2c2eaeb2e1f99cf12e03`
-- **Deploy PolicyGuard Tx (`Ledger 6461859`):** `https://stellar.expert/explorer/testnet/tx/88b63ea782973a08390ebc260f13caa0ad90ca149d67958b993a59ae5deab11a`
-- **`init_policy` Tx (`Ledger 6461860`):** `https://stellar.expert/explorer/testnet/tx/4797ea07db158d92f1e73bda9f71e90b7cbfb5ff10d47957c50e99294d1b6007`
-- **`authorize_payment` (`0.50 XLM`, `Ledger 6461861`):** `https://stellar.expert/explorer/testnet/tx/30f63d44e89148474f466abceb79c4fb465ccd7e88963d3d1fd699685483ee28`
-- **On-Chain VM Attack Simulation:** `25.0 XLM` drain to unauthorized wallet -> **`HostError: Error(Contract, #9)` (`RecipientNotAllowed`)**
-- **`revoke_session` Emergency Kill-Switch Tx (`Ledger 6461862`):** `https://stellar.expert/explorer/testnet/tx/ba6818d3f6198f56d581ac561c2e4721b85a90f3df36cedb080569a468265eb3`
-- **Horizon x402 Payment Settlement (`0.50 XLM`, `MemoHash = canonicalReceiptHash`, `Ledger 6461863`):** `https://stellar.expert/explorer/testnet/tx/a63254735fc88833434291529cb11ca21405a7cca45199db46ea51cfb7cb53f0`
-
-## Judging Rubric Alignment
-
-| Criterion | Weight | Concrete Evidence |
-| :--- | :---: | :--- |
-| **Working Product** | 30% | Live Protocol 30 Testnet contract + 9 verified Testnet txs + `cargo test` (16/16) + `npm run typecheck` (0 errors) + `npm test` (37/37) + Playwright Chromium `/stellargate-x402/` subpath audit (PASS) + 1-command `npm run demo:verify` + `AGENTS.md` + live GitHub Pages workbench (`https://ngrey9.github.io/stellargate-x402/`). |
-| **Innovation** | 25% | Combines 2026 Stellar pillars: Protocol 30 Soroban delegated spending vaults + HTTP `402` (`x402` v2) autonomous agent proxy + native `stdio` MCP guardrail complementing Stellar Raven + 4-way cryptographic receipt parity + zero-dependency pure-Node Protocol 30 XDR signer. |
-| **Market Fit** | 25% | Directly unblocks safe enterprise & developer adoption of autonomous AI coding/finance agents paying x402 APIs without exposing custody keys or risking prompt-injection drains. |
-| **Code Quality** | 20% | `#![no_std]` Rust with checked `i128` arithmetic; strict TypeScript (`strict`, `erasableSyntaxOnly`, `noUncheckedIndexedAccess`, `0` runtime deps); SQLite WAL tamper-evident hash chain; 3-layer Zero-Leak secret redactor; strict SSRF guard; strict CSP offline UI; zero GH013 secret literals. |
+## Transparency Note
+- **Live On-Chain:** All 14 Testnet transactions, real SEP-41 XLM SAC balance transfers, on-chain receipt lookups, and the top live RPC probe deck in the web console hit live Stellar Testnet (`soroban-testnet.stellar.org` & `horizon-testnet.stellar.org`).
+- **Client-Side Sandbox:** The lower custom evaluator in the web console and `npm run demo:verify` mirror Soroban Rust policy rules locally so judges can experiment with zero gas.

@@ -1,37 +1,50 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StellarGateLedgerStore } from './ledger-store.ts';
 import { StellarGatePolicyEngine } from './policy-engine.ts';
 import { parseStroopsExact, parseXlmToStroops } from './stroops.ts';
 import { encodePaymentSignatureHeader, parseX402Challenge } from './x402.ts';
 import { assertZeroLeak, redactDeep } from './redactor.ts';
 import { keypairFromRawSeed } from './strkey.ts';
+import {
+  NATIVE_XLM_TESTNET_SAC,
+  getSorobanHealth,
+  verifyOnChainX402Settlement,
+  type SorobanClientOptions,
+} from './soroban-client.ts';
 
 /**
- * Native stdio JSON-RPC 2.0 MCP Server for StellarGate x402 Policy Guard.
+ * Native stdio JSON-RPC 2.0 MCP Server for StellarGate x402 Policy Guard v2.0.
  *
  * Zero runtime dependencies. Supports BOTH Content-Length framing and NDJSON framing.
- * Exposes:
- *   1. `stellargate_check_policy`       — Dry-run Soroban spending cap, allowlist, expiry & nonce check
+ * Exposes 5 tools:
+ *   1. `stellargate_check_policy`       — Dry-run Soroban spending cap, allowlist, expiry, vault solvency & burst check
  *   2. `stellargate_evaluate_x402_quote`— Parse HTTP 402 PAYMENT-REQUIRED/X-PAYMENT, run SSRF + policy + WAL audit
  *   3. `stellargate_verify_receipt`     — Cryptographically verify 78-byte SHA-256 receipt hash + SQLite audit chain
  *   4. `stellargate_revoke_session`     — Owner emergency kill-switch revoking an AI agent session immediately
+ *   5. `stellargate_verify_testnet_tx`  — Live Stellar Testnet Soroban RPC / Horizon on-chain settlement verifier
  *
  * Security Guarantee: Every outbound MCP frame passes through the 3-layer Zero-Leak Redactor
  * and `assertZeroLeak()` before touching stdout!
  */
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+
 const SERVER_INFO = {
   name: 'stellargate-x402-policy-guard',
-  version: '1.0.0',
+  version: '2.0.0',
 };
 
 const MCP_TOOLS = [
   {
     name: 'stellargate_check_policy',
     description:
-      'Dry-run checks whether an AI agent payment satisfies the delegated Soroban spending policy (per-tx cap, rolling ledger window cap, recipient allowlist, expiry ledger, monotonic nonce, pause/revoke, and circuit breaker). Uses exact BigInt stroop math.',
+      'Dry-run checks whether an AI agent payment satisfies the delegated Soroban SEP-41 SAC Vault policy (per-tx cap, rolling ledger window cap, vault balance solvency #15, exactly-once challenge lock #16, burst velocity #17, recipient allowlist, expiry ledger, monotonic nonce, pause/revoke, and circuit breaker). Uses exact BigInt stroop math.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -40,16 +53,16 @@ const MCP_TOOLS = [
         amountStroops: { type: 'string', description: 'Exact payment amount in integer stroops (1 XLM = 10000000)' },
         amountXlm: { type: 'string', description: 'Alternative decimal XLM amount string (max 7 decimals)' },
         nonce: { type: 'string', description: 'Expected monotonic uint64 nonce (string integer)' },
-        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number' },
+        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number (optional: defaults to live/session ledger)' },
         challengeHash: { type: 'string', description: 'Optional 32-byte hex x402 challenge digest' },
       },
-      required: ['agent', 'recipient', 'nonce', 'currentLedger'],
+      required: ['agent', 'recipient', 'nonce'],
     },
   },
   {
     name: 'stellargate_evaluate_x402_quote',
     description:
-      'Parses an HTTP 402 PAYMENT-REQUIRED / X-PAYMENT challenge, enforces SSRF guard on resourceUrl, runs Soroban spending-cap policy + idempotency + anti-loop circuit breaker, records a SHA-256 hash-chained SQLite WAL audit entry, and returns a redacted authorization receipt.',
+      'Parses an HTTP 402 PAYMENT-REQUIRED / X-PAYMENT challenge, enforces SSRF guard on resourceUrl, runs Soroban SAC Vault policy + exactly-once challenge lock + idempotency + anti-loop circuit breaker, records a SHA-256 hash-chained SQLite WAL audit entry, and returns a redacted authorization receipt.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,13 +76,13 @@ const MCP_TOOLS = [
           description: 'Structured x402 quote object (alternative to paymentRequiredHeader)',
         },
         nonce: { type: 'string', description: 'Monotonic uint64 nonce' },
-        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number' },
+        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number (optional)' },
         commit: {
           type: 'boolean',
           description: 'Whether to commit spend & audit entry (default: true)',
         },
       },
-      required: ['agent', 'nonce', 'currentLedger'],
+      required: ['agent', 'nonce'],
     },
   },
   {
@@ -91,15 +104,45 @@ const MCP_TOOLS = [
   {
     name: 'stellargate_revoke_session',
     description:
-      'Emergency owner kill-switch: immediately revokes and pauses an AI agent session so all further x402 payments fail with SESSION_REVOKED.',
+      'Emergency owner kill-switch: immediately revokes and pauses an AI agent session so all further x402 payments fail with SESSION_REVOKED while owner can recover 100% of remaining vault funds.',
     inputSchema: {
       type: 'object',
       properties: {
         owner: { type: 'string', description: 'Session owner Stellar public key (G...)' },
         agent: { type: 'string', description: 'Delegated AI agent Stellar public key (G...)' },
-        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number' },
+        currentLedger: { type: 'number', description: 'Current Stellar ledger sequence number (optional)' },
       },
-      required: ['owner', 'agent', 'currentLedger'],
+      required: ['owner', 'agent'],
+    },
+  },
+  {
+    name: 'stellargate_verify_testnet_tx',
+    description:
+      'Queries live Stellar Testnet Soroban RPC (getHealth / getTransaction) and Horizon (/transactions/{hash}) with SSRF protection & 3-Layer Zero-Leak redaction to verify on-chain Protocol 30 SAC Vault settlement finality.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        txHash: {
+          type: 'string',
+          description: 'Optional 64-char hex Stellar Testnet transaction hash to verify on-chain (omit to check live Soroban Testnet RPC health & ledger)',
+        },
+        expectedContractId: {
+          type: 'string',
+          description: 'Optional expected Soroban Vault Contract ID (C...)',
+        },
+        expectedRecipient: {
+          type: 'string',
+          description: 'Optional expected allowlisted merchant Stellar address (G... or C...)',
+        },
+        expectedAmountStroops: {
+          type: 'string',
+          description: 'Optional expected settled integer stroops amount',
+        },
+        expectedReceiptHash: {
+          type: 'string',
+          description: 'Optional 64-char hex expected canonical STELLARGATE_X402V1 receipt hash',
+        },
+      },
     },
   },
 ] as const;
@@ -111,6 +154,19 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+function loadProofContractId(): string | undefined {
+  try {
+    const proofPath = path.join(ROOT_DIR, 'proofs', 'testnet-proof.json');
+    if (!fs.existsSync(proofPath)) return undefined;
+    const raw = JSON.parse(fs.readFileSync(proofPath, 'utf8')) as { contractId?: string };
+    return typeof raw.contractId === 'string' && raw.contractId.startsWith('C')
+      ? raw.contractId
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createDemoSeededEngine(dbPath = ':memory:'): {
   engine: StellarGatePolicyEngine;
   demoOwner: string;
@@ -118,7 +174,6 @@ export function createDemoSeededEngine(dbPath = ':memory:'): {
   demoMerchant: string;
   demoAttacker: string;
 } {
-  // Deterministic non-secret test public keys derived from fixed demo indices (seeds never stored or exported)
   const ownerKp = keypairFromRawSeed(Buffer.alloc(32, 0x11));
   const agentKp = keypairFromRawSeed(Buffer.alloc(32, 0x22));
   const merchantKp = keypairFromRawSeed(Buffer.alloc(32, 0x33));
@@ -128,8 +183,8 @@ export function createDemoSeededEngine(dbPath = ':memory:'): {
   const engine = new StellarGatePolicyEngine({
     store,
     network: 'stellar:testnet',
+    contractId: loadProofContractId(),
     ssrfOptions: {
-      // Deterministic offline DNS resolver for default demo MCP host unless live network enabled
       resolveHost: async (hostname: string) => {
         if (hostname === 'api.stellar-data.example' || hostname === 'x402.stellargate.dev') {
           return [{ address: '93.184.216.34', family: 4 }];
@@ -144,12 +199,16 @@ export function createDemoSeededEngine(dbPath = ':memory:'): {
     engine.initPolicy({
       owner: ownerKp.publicKey,
       agent: agentKp.publicKey,
+      token: NATIVE_XLM_TESTNET_SAC,
+      initialVaultBalanceStroops: 250_000_000n, // 25.0 XLM custodied SAC vault
       perTxCapStroops: 50_000_000n, // 5.0 XLM
       windowCapStroops: 150_000_000n, // 15.0 XLM
       windowLedgers: 17_280,
-      currentLedger: 6_461_700,
-      expiresAtLedger: 6_600_000,
+      currentLedger: 6_460_000,
+      expiresAtLedger: 7_500_000,
       allowedRecipients: [merchantKp.publicKey],
+      burstWindowSecs: 60,
+      maxBurstTxs: 10,
     });
   }
 
@@ -162,9 +221,38 @@ export function createDemoSeededEngine(dbPath = ':memory:'): {
   };
 }
 
+async function resolveCurrentLedger(
+  engine: StellarGatePolicyEngine,
+  agent: string,
+  provided: unknown,
+  rpcOptions?: SorobanClientOptions,
+): Promise<number> {
+  if (typeof provided === 'number' && Number.isInteger(provided) && provided > 0) {
+    return provided;
+  }
+  if (process.env['STELLARGATE_LIVE_RPC'] === '1') {
+    try {
+      const h = await getSorobanHealth(
+        rpcOptions ?? {
+          sorobanRpcUrl: engine.sorobanRpcUrl,
+          horizonUrl: engine.horizonUrl,
+          ssrfOptions: engine.ssrfOptions,
+        },
+      );
+      if (Number.isInteger(h.latestLedger) && h.latestLedger > 0) return h.latestLedger;
+    } catch {
+      // Fallback to local session ledger when offline
+    }
+  }
+  const session = engine.store.getSession(agent);
+  if (session) return session.windowStartLedger + 6;
+  return (engine.store.getLatestKnownSessionLedger() ?? 6_500_000) + 6;
+}
+
 export async function handleMcpRequest(
   engine: StellarGatePolicyEngine,
   req: JsonRpcRequest,
+  rpcOptions?: SorobanClientOptions,
 ): Promise<Record<string, unknown> | null> {
   const { id, method, params = {} } = req;
 
@@ -201,7 +289,7 @@ export async function handleMcpRequest(
     const args = (params['arguments'] ?? {}) as Record<string, unknown>;
 
     try {
-      const output = await dispatchTool(engine, toolName, args);
+      const output = await dispatchTool(engine, toolName, args, rpcOptions);
       const safeOutput = redactDeep(output);
       const text = JSON.stringify(safeOutput, null, 2);
       assertZeroLeak(text);
@@ -243,7 +331,14 @@ async function dispatchTool(
   engine: StellarGatePolicyEngine,
   toolName: string,
   args: Record<string, unknown>,
+  rpcOptions?: SorobanClientOptions,
 ): Promise<Record<string, unknown>> {
+  const clientOpts: SorobanClientOptions = rpcOptions ?? {
+    sorobanRpcUrl: engine.sorobanRpcUrl,
+    horizonUrl: engine.horizonUrl,
+    ssrfOptions: engine.ssrfOptions,
+  };
+
   if (toolName === 'stellargate_check_policy') {
     const agent = String(args['agent'] ?? '');
     const recipient = String(args['recipient'] ?? '');
@@ -252,7 +347,7 @@ async function dispatchTool(
         ? parseStroopsExact(String(args['amountStroops']))
         : parseXlmToStroops(String(args['amountXlm'] ?? '0'));
     const nonce = BigInt(String(args['nonce'] ?? '0'));
-    const currentLedger = Number(args['currentLedger'] ?? 6_461_706);
+    const currentLedger = await resolveCurrentLedger(engine, agent, args['currentLedger'], clientOpts);
     const challengeHash = String(args['challengeHash'] ?? '42'.repeat(32));
 
     const decision = engine.previewCheck({
@@ -270,7 +365,7 @@ async function dispatchTool(
   if (toolName === 'stellargate_evaluate_x402_quote') {
     const agent = String(args['agent'] ?? '');
     const nonce = BigInt(String(args['nonce'] ?? '0'));
-    const currentLedger = Number(args['currentLedger'] ?? 6_461_706);
+    const currentLedger = await resolveCurrentLedger(engine, agent, args['currentLedger'], clientOpts);
     const commit = args['commit'] !== false;
     const rawInput =
       typeof args['paymentRequiredHeader'] === 'string'
@@ -320,9 +415,50 @@ async function dispatchTool(
   if (toolName === 'stellargate_revoke_session') {
     const owner = String(args['owner'] ?? '');
     const agent = String(args['agent'] ?? '');
-    const currentLedger = Number(args['currentLedger'] ?? 6_461_706);
+    const currentLedger = await resolveCurrentLedger(engine, agent, args['currentLedger'], clientOpts);
     const session = engine.revokeSession(owner, agent, currentLedger);
     return { tool: toolName, revoked: true, session };
+  }
+
+  if (toolName === 'stellargate_verify_testnet_tx') {
+    const txHash = typeof args['txHash'] === 'string' ? args['txHash'].trim() : '';
+    if (!txHash) {
+      const health = await getSorobanHealth(clientOpts);
+      return {
+        tool: toolName,
+        mode: 'health',
+        rpcUrl: clientOpts.sorobanRpcUrl ?? engine.sorobanRpcUrl,
+        contractId: engine.contractId ?? null,
+        health,
+      };
+    }
+
+    const expectedContractId =
+      typeof args['expectedContractId'] === 'string' && args['expectedContractId'].trim()
+        ? args['expectedContractId'].trim()
+        : engine.contractId;
+    const expectedRecipient =
+      typeof args['expectedRecipient'] === 'string' && args['expectedRecipient'].trim()
+        ? args['expectedRecipient'].trim()
+        : undefined;
+    const expectedAmountStroops =
+      args['expectedAmountStroops'] !== undefined
+        ? parseStroopsExact(String(args['expectedAmountStroops']))
+        : undefined;
+    const expectedReceiptHash =
+      typeof args['expectedReceiptHash'] === 'string' && args['expectedReceiptHash'].trim()
+        ? args['expectedReceiptHash'].trim().toLowerCase()
+        : undefined;
+
+    const verification = await verifyOnChainX402Settlement({
+      txHash,
+      expectedContractId,
+      expectedRecipient,
+      expectedAmountStroops,
+      expectedReceiptHash,
+      options: clientOpts,
+    });
+    return { tool: toolName, mode: 'transaction', verification };
   }
 
   throw new Error(`Unknown MCP tool: ${toolName}`);
@@ -346,7 +482,6 @@ export function startStdioMcpServer(engine: StellarGatePolicyEngine): void {
 
   async function processIncoming(): Promise<void> {
     while (buffer.length > 0) {
-      // Auto-detect Content-Length framed vs newline-delimited JSON-RPC
       if (detectedMode === null) {
         const prefix = buffer.subarray(0, 32).toString('utf8').trimStart();
         if (prefix.length === 0) {
@@ -400,7 +535,6 @@ export function startStdioMcpServer(engine: StellarGatePolicyEngine): void {
   });
 }
 
-// Run when invoked directly via `node proxy/src/mcp-server.ts`
 const isMain =
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(process.argv[1]).href;

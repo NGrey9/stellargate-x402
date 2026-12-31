@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 """
-Playwright Chromium Subpath Audit for StellarGate x402 Policy Guard Workbench (`docs/`).
+Playwright Chromium Subpath & Live Stellar Testnet Audit for StellarGate x402 v2.0 Console (`docs/`).
 
-Mounts `docs/` at realistic GitHub Pages subpath `/stellargate-x402/` on 127.0.0.1 and verifies:
-  1. Static security audit:
-     - Exact Strict CSP (`connect-src 'none'`) in docs/index.html
+Supports BOTH local subpath mode (`http://127.0.0.1:<port>/stellargate-x402/`) and live URL mode
+(`--url https://ngrey9.github.io/stellargate-x402/`), plus optional screenshot capture (`--screenshot <path>`).
+
+Verifies:
+  1. Static security audit (Guardrail 4):
+     - Exact Strict Allowlisted CSP permitting ONLY `https://soroban-testnet.stellar.org` and
+       `https://horizon-testnet.stellar.org` in `connect-src` (0 third-party CDNs/trackers/fonts!)
      - docs/.nojekyll and docs/favicon.svg present
      - 0 CDN URLs, 0 innerHTML, 0 outerHTML, 0 insertAdjacentHTML, 0 document.write, 0 eval, 0 new Function
      - 0 inline on*= event attributes, 0 inline style= attributes in docs/index.html & docs/app.js
   2. Live Chromium Rendering at Desktop (1440x900) and Mobile (390x844):
-     - 0 console errors, 0 uncaught pageerror exceptions, 0 dialogs
-     - 0 failed HTTP responses (>=400) and 0 external network requests (strictly 127.0.0.1)
+     - 0 console errors, 0 console warnings, 0 uncaught pageerror exceptions, 0 CSP violations, 0 dialogs
+     - 0 failed HTTP responses (>=400) and 0 unexpected external requests (ONLY local/target origin +
+       https://soroban-testnet.stellar.org + https://horizon-testnet.stellar.org)
      - 0px horizontal overflow (scrollWidth <= innerWidth)
-     - Pure-JS SHA-256 NIST vector & 3-Way Soroban Golden Receipt Hash Parity verified inside Chromium!
-  3. All 3 Interactive x402 Agent Policy Scenarios + Live Revoke Button:
-     - Scenario 1 (default): Valid 0.50 XLM micropayment -> AUTHORIZED + 0.5000000 XLM spent
-     - Scenario 2: Prompt-Injection 25.00 XLM drain -> BLOCKED (RECIPIENT_NOT_ALLOWED / #9 & #10)
-     - Scenario 3: Owner Emergency Revoke -> SESSION REVOKED + BLOCKED (SESSION_REVOKED #4)
-  4. Active XSS & Secret Redaction Probe:
-     - Injects `<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>` + runtime-built S-seed
-     - Asserts `window.__xss === undefined` on live DOM AND synthetic S-seed scrubbed in audit table
-     - Opens exported Printable HTML report in fresh Chromium tab verifying `window.__xss === undefined` & 0 <script> tags
+     - Pure-JS SHA-256 NIST vector, SEP-0023 CRC16 StrKey validation, & 4-Way Live Testnet Receipt Hash Parity
+     - Live Testnet RPC telemetry & all 5 live Soroban VM attack probes (#4, #9, #10, #15, #16) rendered!
+  3. All 3 Client-Side Sandbox Scenarios + Live Revoke Button + Active XSS & Secret Redaction Probe.
 """
 
 from __future__ import annotations
 
+import argparse
 import http.server
 import json
 import os
@@ -32,6 +32,7 @@ import re
 import socketserver
 import threading
 from pathlib import Path
+from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,11 +41,17 @@ SUBPATH = "/stellargate-x402"
 
 EXPECTED_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'self'; object-src 'none';"
+    "font-src 'self'; connect-src 'self' https://soroban-testnet.stellar.org "
+    "https://horizon-testnet.stellar.org; base-uri 'none'; form-action 'self'; object-src 'none';"
+)
+ALLOWED_EXTERNAL_ORIGINS = (
+    "https://soroban-testnet.stellar.org",
+    "https://horizon-testnet.stellar.org",
 )
 EXPECTED_GOLDEN_HASH = "cdff6dff23bb648a55bb339acc7bdcf32cf5bb91bb0a6dee0c09e6a187bb959d"
-EXPECTED_TESTNET_RECEIPT_HASH = "1081e1a6cc34ba88b5aa93cdec94bc8f7ae56284f18e64d45c74ad32dec4d7d8"
-EXPECTED_TESTNET_CONTRACT_ID = "CC2UDHB7S7DACHQWZUDJRT6NDIHEPFYC4ZBS6NVT7DSPD6OGN4BDZIAV"
+EXPECTED_TESTNET_RECEIPT_HASH = "ced60fa6958286fcae2ed27ffed6d21814ce3572bedd6bda361f80553990fb88"
+EXPECTED_TESTNET_CONTRACT_ID = "CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73"
+DEPLOY_LEDGER = 6530571
 
 VIEWPORTS = [
     ("desktop-1440x900", {"width": 1440, "height": 900}),
@@ -99,7 +106,7 @@ def start_local_server():
 
 def run_static_docs_audit() -> None:
     index_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
-    assert EXPECTED_CSP in index_html, "Missing exact Strict CSP in docs/index.html"
+    assert EXPECTED_CSP in index_html, "Missing exact Guardrail 4 Allowlisted CSP in docs/index.html"
     assert (DOCS_DIR / ".nojekyll").is_file(), "Missing docs/.nojekyll"
     assert (DOCS_DIR / "favicon.svg").is_file(), "Missing docs/favicon.svg"
 
@@ -128,20 +135,39 @@ def run_static_docs_audit() -> None:
         assert not pat.search(app_js), f"Forbidden {desc} found in docs/app.js"
 
 
-def run_browser_audit() -> dict:
+def is_allowed_request_url(req_url: str, target_origin: str) -> bool:
+    if req_url.startswith(target_origin) or req_url.startswith("data:") or req_url.startswith("blob:"):
+        return True
+    for origin in ALLOWED_EXTERNAL_ORIGINS:
+        if req_url.startswith(origin + "/") or req_url == origin:
+            return True
+    return False
+
+
+def run_browser_audit(live_url: str | None = None, screenshot_path: str | None = None) -> dict:
     run_static_docs_audit()
-    server, port = start_local_server()
-    base_url = f"http://127.0.0.1:{port}{SUBPATH}/"
+    server = None
+    if live_url:
+        base_url = live_url
+        parsed = urlparse(live_url)
+        target_origin = f"{parsed.scheme}://{parsed.netloc}/"
+    else:
+        server, port = start_local_server()
+        base_url = f"http://127.0.0.1:{port}{SUBPATH}/"
+        target_origin = f"http://127.0.0.1:{port}/"
 
     summary = {
         "status": "PASS",
-        "subpath": SUBPATH + "/",
+        "targetUrl": base_url,
         "viewportsChecked": [],
-        "threeWayHashParityVerified": False,
         "fourWayHashParityVerified": False,
         "testnetProofLinksVerified": False,
+        "liveRpcConnected": False,
+        "liveLedger": None,
+        "liveVmProbesVerified": [],
         "scenariosVerified": False,
         "xssAndRedactionProbePassed": False,
+        "screenshotPath": None,
     }
 
     try:
@@ -152,27 +178,28 @@ def run_browser_audit() -> dict:
                     context = browser.new_context(viewport=vp_size)
                     page = context.new_page()
                     console_errors: list[str] = []
+                    console_warnings: list[str] = []
+                    csp_violations: list[str] = []
                     page_errors: list[str] = []
                     failed_requests: list[str] = []
-                    external_requests: list[str] = []
+                    disallowed_requests: list[str] = []
                     dialogs: list[str] = []
 
-                    page.on(
-                        "console",
-                        lambda msg: console_errors.append(f"{msg.type}: {msg.text}")
-                        if msg.type == "error"
-                        else None,
-                    )
+                    def on_console(msg):
+                        if msg.type == "error":
+                            console_errors.append(f"{msg.type}: {msg.text}")
+                        elif msg.type == "warning":
+                            console_warnings.append(f"{msg.type}: {msg.text}")
+                        if "Content Security Policy" in msg.text or "Refused to connect" in msg.text:
+                            csp_violations.append(msg.text)
+
+                    page.on("console", on_console)
                     page.on("pageerror", lambda err: page_errors.append(str(err)))
                     page.on("dialog", lambda dlg: (dialogs.append(dlg.message), dlg.dismiss()))
                     page.on(
                         "request",
-                        lambda req: external_requests.append(req.url)
-                        if not (
-                            req.url.startswith(f"http://127.0.0.1:{port}/")
-                            or req.url.startswith("data:")
-                            or req.url.startswith("blob:")
-                        )
+                        lambda req: disallowed_requests.append(req.url)
+                        if not is_allowed_request_url(req.url, target_origin)
                         else None,
                     )
                     page.on(
@@ -182,7 +209,16 @@ def run_browser_audit() -> dict:
                         else None,
                     )
 
-                    page.goto(base_url, wait_until="networkidle")
+                    page.goto(base_url, wait_until="domcontentloaded")
+                    # Wait for live Stellar Testnet RPC telemetry & all 5 VM probes to settle
+                    page.wait_for_function(
+                        """() => {
+                          const ls = window.StellarGateWorkbench && window.StellarGateWorkbench.getLiveState();
+                          if (!ls || !ls.probes) return false;
+                          return ['probe4', 'probe9', 'probe10', 'probe15', 'probe16'].every((id) => Boolean(ls.probes[id]));
+                        }""",
+                        timeout=30000,
+                    )
 
                     metrics = page.evaluate(
                         """() => {
@@ -190,88 +226,112 @@ def run_browser_audit() -> dict:
                           const body = document.body;
                           const h1 = document.querySelector('h1');
                           const wb = window.StellarGateWorkbench;
+                          const ls = wb.getLiveState();
                           return {
                             innerWidth: window.innerWidth,
                             docScrollWidth: docEl.scrollWidth,
                             bodyScrollWidth: body.scrollWidth,
                             overflowPx: Math.max(docEl.scrollWidth, body.scrollWidth) - window.innerWidth,
                             h1Visible: Boolean(h1 && h1.getBoundingClientRect().height > 0),
+                            svgVisible: Boolean(document.querySelector('.arch-svg')?.getBoundingClientRect().height > 40),
                             xssType: typeof window.__xss,
                             shaAbc: wb.sha256Hex('abc'),
                             goldenHash: wb.computeCanonicalReceiptHash(0n, 5000000n, 6461706, '42'.repeat(32)),
                             testnetHash: wb.computeTestnetParityHash(),
+                            validKeyOk: wb.isValidStellarAddress('GA6MZ4MDZUTN4VKXTLDJL4SLJPO5YZ7RWBLBECPP3CCLGVZPYP7IJBGZ'),
+                            badKeyRejected: !wb.isValidStellarAddress('GATTACK7B2C3D4E5F6G7H2J3K4L5M6N7P2Q3R4S5T6U7V2W3X4Y5Z2AA'),
                             parityBadgeText: document.getElementById('parity-badge')?.textContent || '',
+                            networkPillText: document.getElementById('network-live-pill')?.textContent || '',
+                            probeVaultText: document.getElementById('live-probe-vault-val')?.textContent || '',
                             testnetLinks: Array.from(document.querySelectorAll('.testnet-panel a[href]')).map((a) => ({
                               href: a.getAttribute('href') || '',
                               rel: a.getAttribute('rel') || '',
                             })),
                             chainVerified: wb.getState().chainVerified,
+                            liveState: ls,
                           };
                         }"""
                     )
 
                     assert len(console_errors) == 0, f"Console errors ({vp_name}): {console_errors}"
+                    assert len(console_warnings) == 0, f"Console warnings ({vp_name}): {console_warnings}"
+                    assert len(csp_violations) == 0, f"CSP violations ({vp_name}): {csp_violations}"
                     assert len(page_errors) == 0, f"Page errors ({vp_name}): {page_errors}"
-                    assert len(failed_requests) == 0, f"Failed requests ({vp_name}): {failed_requests}"
-                    assert len(external_requests) == 0, f"External requests ({vp_name}): {external_requests}"
+                    assert len(failed_requests) == 0, f"Failed HTTP >=400 ({vp_name}): {failed_requests}"
+                    assert len(disallowed_requests) == 0, f"Disallowed external requests ({vp_name}): {disallowed_requests}"
                     assert len(dialogs) == 0, f"Unexpected dialogs ({vp_name}): {dialogs}"
                     assert metrics["overflowPx"] <= 0, (
                         f"Horizontal overflow {metrics['overflowPx']}px on {vp_name}: "
                         f"scrollWidth={metrics['docScrollWidth']} > innerWidth={metrics['innerWidth']}"
                     )
                     assert metrics["h1Visible"], f"Missing visible <h1> on {vp_name}"
+                    assert metrics["svgVisible"], f"Missing visible inline SVG architecture diagram on {vp_name}"
                     assert metrics["xssType"] == "undefined"
+                    assert metrics["validKeyOk"] is True, "Valid SEP-0023 CRC16 key rejected"
+                    assert metrics["badKeyRejected"] is True, "Fake GATTACK StrKey was NOT rejected"
                     assert (
                         metrics["shaAbc"]
                         == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-                    ), f"SHA-256 NIST vector mismatch: {metrics['shaAbc']}"
-                    assert (
-                        metrics["goldenHash"] == EXPECTED_GOLDEN_HASH
-                    ), f"3-Way Golden Hash Parity mismatch: {metrics['goldenHash']} != {EXPECTED_GOLDEN_HASH}"
-                    assert (
-                        metrics["testnetHash"] == EXPECTED_TESTNET_RECEIPT_HASH
-                    ), f"4-Way Live Testnet Hash Parity mismatch: {metrics['testnetHash']} != {EXPECTED_TESTNET_RECEIPT_HASH}"
-                    assert (
-                        "4-WAY HASH VERIFIED" in metrics["parityBadgeText"]
-                    ), f"Expected 4-WAY HASH VERIFIED badge, got {metrics['parityBadgeText']}"
-                    assert len(metrics["testnetLinks"]) == 7, (
-                        f"Expected 7 Stellar Testnet explorer links (1 contract + 6 txs), got {len(metrics['testnetLinks'])}"
                     )
-                    assert any(
-                        EXPECTED_TESTNET_CONTRACT_ID in lk["href"] for lk in metrics["testnetLinks"]
-                    ), "Missing deployed Soroban Testnet Contract link in workbench"
+                    assert metrics["goldenHash"] == EXPECTED_GOLDEN_HASH
+                    assert metrics["testnetHash"] == EXPECTED_TESTNET_RECEIPT_HASH
+                    assert "4-WAY HASH VERIFIED" in metrics["parityBadgeText"]
+
+                    # Verify LIVE Stellar Testnet RPC data & all 5 Soroban VM attack probes!
+                    ls = metrics["liveState"]
+                    assert ls["connected"] is True, f"Live Testnet RPC did not connect on {vp_name}"
+                    assert int(ls["latestLedger"]) >= DEPLOY_LEDGER, f"Stale ledger: {ls['latestLedger']}"
+                    assert ls["receiptVerifiedOnChain"] is True, "Live on-chain get_settlement_receipt mismatch"
+                    assert ls["horizonTxConfirmed"] is True, "Live Horizon tx verification failed"
+                    assert "0.9000000 XLM" in metrics["probeVaultText"], f"Unexpected live probeAgent vault: {metrics['probeVaultText']}"
+                    assert "LIVE TESTNET" in metrics["networkPillText"]
+                    for pid in ("probe4", "probe9", "probe10", "probe15", "probe16"):
+                        assert ls["probes"][pid]["blocked"] is True, (
+                            f"Live Soroban VM probe {pid} did not return expected rejection: {ls['probes'][pid]}"
+                        )
+
+                    assert len(metrics["testnetLinks"]) == 9, (
+                        f"Expected 9 Stellar Testnet explorer links (1 contract + 8 txs), got {len(metrics['testnetLinks'])}"
+                    )
+                    assert any(EXPECTED_TESTNET_CONTRACT_ID in lk["href"] for lk in metrics["testnetLinks"])
                     for lk in metrics["testnetLinks"]:
-                        assert lk["href"].startswith("https://stellar.expert/explorer/testnet/"), (
-                            f"Unexpected explorer link: {lk['href']}"
-                        )
-                        assert "noopener" in lk["rel"] and "noreferrer" in lk["rel"], (
-                            f"Missing rel=noopener noreferrer on {lk['href']}"
-                        )
+                        assert lk["href"].startswith("https://stellar.expert/explorer/testnet/")
+                        assert "noopener" in lk["rel"] and "noreferrer" in lk["rel"]
                     assert metrics["chainVerified"] is True
-                    summary["threeWayHashParityVerified"] = True
+
                     summary["fourWayHashParityVerified"] = True
                     summary["testnetProofLinksVerified"] = True
+                    summary["liveRpcConnected"] = True
+                    summary["liveLedger"] = int(ls["latestLedger"])
+                    summary["liveVmProbesVerified"] = ["probe4", "probe9", "probe10", "probe15", "probe16"]
 
                     if vp_name == "desktop-1440x900":
-                        # Scenario 1 (default): Valid 0.5 XLM micropayment -> AUTHORIZED
+                        if screenshot_path:
+                            out_path = Path(screenshot_path)
+                            out_path.parent.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out_path), full_page=False)
+                            summary["screenshotPath"] = str(out_path)
+
+                        # Scenario 1 (default): Valid 0.5 XLM vault settlement -> AUTHORIZED
                         v1 = page.locator("#verdict-pill").inner_text()
                         assert "AUTHORIZED" in v1, f"Scenario 1 expected AUTHORIZED, got {v1}"
                         assert "0.5000000 XLM" in page.locator("#kpi-window-spend").inner_text()
+                        assert "24.5000000 XLM" in page.locator("#kpi-vault-balance").inner_text()
 
                         # Scenario 2: Prompt-injection drain -> BLOCKED (#9 & #10)
                         page.click("#scenario-attack")
                         v2 = page.locator("#verdict-pill").inner_text()
-                        assert "BLOCKED" in v2 and "RECIPIENT_NOT_ALLOWED" in v2, f"Scenario 2 failed: {v2}"
+                        assert "BLOCKED" in v2 and "RECIPIENT_NOT_ALLOWED" in v2
                         assert "EXCEEDS_PER_TX_CAP" in page.locator("#verdict-reason").inner_text()
 
                         # Scenario 3: Owner Emergency Revoke -> SESSION REVOKED + BLOCKED (#4)
                         page.click("#scenario-revoke")
                         v3 = page.locator("#verdict-pill").inner_text()
                         pill3 = page.locator("#session-status-pill").inner_text()
-                        assert "SESSION REVOKED" in pill3, f"Scenario 3 pill failed: {pill3}"
-                        assert "SESSION_REVOKED" in v3, f"Scenario 3 verdict failed: {v3}"
+                        assert "SESSION REVOKED" in pill3
+                        assert "SESSION_REVOKED" in v3
 
-                        # Reset back to active and click standalone Emergency Revoke button
+                        # Standalone Revoke button
                         page.click("#btn-reset-session")
                         assert "SESSION ACTIVE" in page.locator("#session-status-pill").inner_text()
                         page.click("#btn-emergency-revoke")
@@ -298,12 +358,11 @@ def run_browser_audit() -> dict:
                             })"""
                         )
                         assert probe["xssType"] == "undefined", "XSS executed in workbench DOM!"
-                        assert synthetic_seed not in probe["tableText"], "Synthetic S-seed was NOT redacted!"
+                        assert synthetic_seed not in probe["tableText"], "Synthetic S-seed NOT redacted!"
                         assert "[REDACTED:STELLAR_SECRET_SEED]" in probe["tableText"]
                         assert '&lt;img src=x onerror=&quot;window.__xss=1&quot;&gt;' in probe["printableHtml"]
                         assert "&lt;script&gt;window.__xss=2&lt;/script&gt;" in probe["printableHtml"]
 
-                        # Render exported Printable HTML in fresh Chromium tab to prove 0 XSS execution
                         report_page = context.new_page()
                         report_errors: list[str] = []
                         report_page.on("pageerror", lambda err: report_errors.append(str(err)))
@@ -311,33 +370,42 @@ def run_browser_audit() -> dict:
                         report_xss = report_page.evaluate(
                             "() => typeof window.__xss === 'undefined' && document.querySelectorAll('script').length === 0"
                         )
-                        assert report_xss is True, "XSS executed or <script> tag present in Printable HTML!"
-                        assert len(report_errors) == 0, f"Printable HTML page errors: {report_errors}"
+                        assert report_xss is True
+                        assert len(report_errors) == 0
                         report_page.close()
                         summary["xssAndRedactionProbePassed"] = True
 
-                        assert len(console_errors) == 0, f"Console errors after interactions: {console_errors}"
-                        assert len(page_errors) == 0, f"Page errors after interactions: {page_errors}"
+                        assert len(console_errors) == 0
+                        assert len(console_warnings) == 0
+                        assert len(csp_violations) == 0
+                        assert len(page_errors) == 0
 
                     summary["viewportsChecked"].append(
                         {
                             "viewport": vp_name,
                             "overflowPx": metrics["overflowPx"],
                             "consoleErrors": len(console_errors),
+                            "consoleWarnings": len(console_warnings),
+                            "cspViolations": len(csp_violations),
                             "pageErrors": len(page_errors),
                             "failedRequests": len(failed_requests),
-                            "externalRequests": len(external_requests),
+                            "disallowedRequests": len(disallowed_requests),
                         }
                     )
                     context.close()
             finally:
                 browser.close()
     finally:
-        server.shutdown()
-        server.server_close()
+        if server is not None:
+            server.shutdown()
+            server.server_close()
 
     return summary
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_browser_audit(), indent=2))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default=None, help="Audit a live deployed URL instead of local subpath server")
+    parser.add_argument("--screenshot", default=None, help="Optional desktop screenshot output path")
+    args = parser.parse_args()
+    print(json.dumps(run_browser_audit(live_url=args.url, screenshot_path=args.screenshot), indent=2))

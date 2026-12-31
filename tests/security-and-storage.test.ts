@@ -380,33 +380,71 @@ test('28. REPO SECURITY & GH013 HYGIENE: Zero secret literals, zero Stellar S-se
   }
 });
 
-test('29. LIVE TESTNET PROOF INTEGRITY: Verifies Contract ID, 9 real 64-hex Testnet tx hashes, and on-chain attack block', () => {
+test('29. LIVE TESTNET PROOF INTEGRITY: Verifies v2.0 SAC Vault Contract ID, conservation proof, 5 live VM probes, 14 real 64-hex Testnet tx hashes, and no dead code / hardcoded ledger', () => {
   const proofPath = path.join(ROOT_DIR, 'proofs', 'testnet-proof.json');
   assert.ok(fs.existsSync(proofPath), 'Missing proofs/testnet-proof.json');
   const raw = fs.readFileSync(proofPath, 'utf8');
   assert.doesNotThrow(() => assertZeroLeak(raw));
 
   const proof = JSON.parse(raw) as {
+    schemaVersion: string;
     protocolVersion: number;
+    tokenSacAddress: string;
     contractId: string;
     wasmArtifact: { bytes: number; sha256: string };
+    vaultConservationProof: {
+      depositedStroops: string;
+      settledToMerchantStroops: string;
+      merchantHorizonDeltaStroops: string;
+      ownerRecoveredStroops: string;
+      finalPrimaryVaultBalanceStroops: string;
+      conservationExact: boolean;
+    };
+    probeAgentSession: {
+      agent: string;
+      status: string;
+      liveVaultBalanceStroops: string;
+    };
     attackSimulationProof: { blockedOnChain: boolean; sorobanRpcError: string };
+    liveVmAttackProbes: Record<string, { blockedOnChain: boolean; sorobanRpcError: string }>;
     transactions: Array<{ step: string; txHash?: string; hash?: string; explorerUrl: string }>;
   };
 
+  assert.equal(proof.schemaVersion, '2.0.0');
   assert.equal(proof.protocolVersion, 30);
+  assert.equal(proof.tokenSacAddress, 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC');
   assert.match(proof.contractId, /^C[A-Z2-7]{55}$/);
   assert.ok(proof.wasmArtifact.bytes > 1000);
   assert.match(proof.wasmArtifact.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(proof.vaultConservationProof.conservationExact, true);
+  assert.equal(proof.vaultConservationProof.finalPrimaryVaultBalanceStroops, '0');
+  assert.equal(proof.probeAgentSession.status, 'ACTIVE_UNREVOKED');
   assert.equal(proof.attackSimulationProof.blockedOnChain, true);
   assert.ok(proof.attackSimulationProof.sorobanRpcError.includes('#9'));
-  assert.equal(proof.transactions.length, 9);
+  for (const key of [
+    'revokedAgentBlocked_4',
+    'allowlistBlocked_9',
+    'perTxCapBlocked_10',
+    'insufficientVaultBlocked_15',
+    'replayChallengeBlocked_16',
+  ]) {
+    assert.equal(proof.liveVmAttackProbes[key]?.blockedOnChain, true, `Expected live VM probe ${key} blocked`);
+  }
+  assert.equal(proof.transactions.length, 14);
 
   for (const tx of proof.transactions) {
     const h = tx.txHash ?? tx.hash ?? '';
     assert.match(h, /^[0-9a-f]{64}$/, `Invalid Testnet tx hash for ${tx.step}`);
     assert.equal(tx.explorerUrl, `https://stellar.expert/explorer/testnet/tx/${h}`);
   }
+
+  // Enforce zero hardcoded 6_461_706 in http-proxy.ts / mcp-server.ts and zero dead fetchLiveSorobanHealth
+  const httpProxySrc = fs.readFileSync(path.join(ROOT_DIR, 'proxy', 'src', 'http-proxy.ts'), 'utf8');
+  const mcpServerSrc = fs.readFileSync(path.join(ROOT_DIR, 'proxy', 'src', 'mcp-server.ts'), 'utf8');
+  const policyEngineSrc = fs.readFileSync(path.join(ROOT_DIR, 'proxy', 'src', 'policy-engine.ts'), 'utf8');
+  assert.equal(httpProxySrc.includes('6_461_706'), false, 'Hardcoded 6_461_706 found in http-proxy.ts');
+  assert.equal(mcpServerSrc.includes('6_461_706'), false, 'Hardcoded 6_461_706 found in mcp-server.ts');
+  assert.equal(policyEngineSrc.includes('fetchLiveSorobanHealth'), false, 'Dead fetchLiveSorobanHealth found in policy-engine.ts');
 });
 
 test('37. OSS RELEASE & 40-CHAR SHA CI PINNING: Verifies MIT LICENSE, SECURITY.md, CONTRIBUTING.md, Pages metadata & pinned workflow', () => {

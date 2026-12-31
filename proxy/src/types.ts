@@ -1,6 +1,6 @@
 /**
  * Canonical types shared across StellarGate x402 Policy Proxy, SQLite WAL Ledger,
- * Soroban RPC pre-flight client, and Native stdio MCP Server.
+ * Soroban RPC pre-flight & verification client, and Native stdio MCP Server.
  */
 
 export const POLICY_ERROR_CODES = {
@@ -18,6 +18,9 @@ export const POLICY_ERROR_CODES = {
   ARITHMETIC_OVERFLOW: 12,
   OWNER_CANNOT_BE_AGENT: 13,
   ALLOWLIST_TOO_LARGE: 14,
+  INSUFFICIENT_VAULT_BALANCE: 15,
+  CHALLENGE_ALREADY_SETTLED: 16,
+  BURST_RATE_LIMIT_EXCEEDED: 17,
   // Off-chain proxy-only enforcement codes (100+ range)
   CIRCUIT_BREAKER_OPEN: 101,
   REPLAY_IDEMPOTENCY_KEY: 102,
@@ -34,6 +37,8 @@ export type StellarNetworkId = 'stellar:testnet' | 'stellar:pubnet';
 export interface PolicySessionState {
   owner: string;
   agent: string;
+  token: string;
+  vaultBalanceStroops: bigint;
   perTxCapStroops: bigint;
   windowCapStroops: bigint;
   windowLedgers: number;
@@ -43,6 +48,10 @@ export interface PolicySessionState {
   expiresAtLedger: number;
   expectedNonce: bigint;
   txCount: bigint;
+  burstWindowSecs: number;
+  maxBurstTxs: number;
+  burstWindowStartTs: number;
+  burstTxCount: number;
   paused: boolean;
   revoked: boolean;
   allowedRecipients: string[];
@@ -52,12 +61,17 @@ export interface PolicySessionState {
 export interface PolicyInitInput {
   owner: string;
   agent: string;
+  token?: string;
+  initialVaultBalanceStroops?: bigint;
   perTxCapStroops: bigint;
   windowCapStroops: bigint;
   windowLedgers: number;
   currentLedger: number;
   expiresAtLedger: number;
   allowedRecipients: string[];
+  burstWindowSecs?: number;
+  maxBurstTxs?: number;
+  currentTimestampSecs?: number;
 }
 
 export interface X402Challenge {
@@ -79,12 +93,15 @@ export interface X402Challenge {
 export interface AuthorizationReceipt {
   agent: string;
   recipient: string;
+  token: string;
   amountStroops: bigint;
   amountFormatted: string;
   nonce: bigint;
   ledger: number;
   remainingWindowStroops: bigint;
   remainingWindowFormatted: string;
+  vaultBalanceAfterStroops: bigint;
+  vaultBalanceAfterFormatted: string;
   challengeHash: string;
   receiptHash: string;
   idempotencyKey: string;
@@ -126,7 +143,7 @@ export interface AuditChainEntry {
   amountStroops: string;
   nonce: string;
   ledger: number;
-  decision: 'ALLOW' | 'DENY' | 'REVOKE' | 'PAUSE';
+  decision: 'ALLOW' | 'DENY' | 'REVOKE' | 'PAUSE' | 'DEPOSIT' | 'WITHDRAW';
   reasonCode: string;
   challengeHash: string;
   receiptHash: string;

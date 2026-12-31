@@ -40,6 +40,12 @@ import {
 } from '../proxy/src/x402.ts';
 import { StellarGateLedgerStore } from '../proxy/src/ledger-store.ts';
 import { StellarGatePolicyEngine } from '../proxy/src/policy-engine.ts';
+import {
+  NATIVE_XLM_TESTNET_SAC,
+  decodeScValBase64,
+  getContractEventsSafe,
+  verifyOnChainX402Settlement,
+} from '../proxy/src/soroban-client.ts';
 import { POLICY_ERROR_CODES } from '../proxy/src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -556,7 +562,7 @@ test('16. CIRCUIT BREAKER: High-velocity request burst trips rate-limit loop gua
         amountStroops: 1_000_000n,
         nonce: BigInt(i),
         currentLedger: 6_461_706,
-        challengeHash: '33'.repeat(32),
+        challengeHash: `${(30 + i).toString(16).padStart(2, '0')}`.repeat(32),
         idempotencyKey: `burst-${i}`,
         nowMs: baseMs + i * 100,
       });
@@ -569,7 +575,7 @@ test('16. CIRCUIT BREAKER: High-velocity request burst trips rate-limit loop gua
       amountStroops: 1_000_000n,
       nonce: 3n,
       currentLedger: 6_461_706,
-      challengeHash: '33'.repeat(32),
+      challengeHash: '39'.repeat(32),
       idempotencyKey: 'burst-3',
       nowMs: baseMs + 400,
     });
@@ -629,4 +635,349 @@ test('17. POLICY ENGINE: Rejects x402 network mismatch (#105), expired validUnti
   } finally {
     store.close();
   }
+});
+
+test('38. VAULT CUSTODY (#15): deposit, withdrawOwner (even while revoked), and InsufficientVaultBalance rejection', () => {
+  const owner = generateEphemeralStellarKeypair();
+  const agent = generateEphemeralStellarKeypair();
+  const merchant = generateEphemeralStellarKeypair();
+  const store = new StellarGateLedgerStore(':memory:');
+  try {
+    const engine = new StellarGatePolicyEngine({ store, network: 'stellar:testnet' });
+    engine.initPolicy({
+      owner: owner.publicKey,
+      agent: agent.publicKey,
+      token: NATIVE_XLM_TESTNET_SAC,
+      initialVaultBalanceStroops: 0n,
+      perTxCapStroops: 50_000_000n,
+      windowCapStroops: 150_000_000n,
+      windowLedgers: 100,
+      currentLedger: 6_500_000,
+      expiresAtLedger: 6_600_000,
+      allowedRecipients: [merchant.publicKey],
+    });
+
+    // Empty vault rejects 0.5 XLM with #15 InsufficientVaultBalance without mutating nonce
+    const emptyDeny = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 0n,
+      currentLedger: 6_500_001,
+      challengeHash: 'a1'.repeat(32),
+      idempotencyKey: 'vault-empty-1',
+    });
+    assert.equal(emptyDeny.allowed, false);
+    assert.equal(emptyDeny.sorobanErrorCode, POLICY_ERROR_CODES.INSUFFICIENT_VAULT_BALANCE);
+    assert.equal(store.getSession(agent.publicKey)?.expectedNonce, 0n);
+
+    // Owner deposits 25 XLM -> agent spends 0.5 XLM -> owner revokes -> owner recovers 24.5 XLM
+    engine.deposit(owner.publicKey, agent.publicKey, 250_000_000n, 6_500_002);
+    const paid = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 0n,
+      currentLedger: 6_500_003,
+      challengeHash: 'a2'.repeat(32),
+      idempotencyKey: 'vault-pay-1',
+    });
+    assert.equal(paid.allowed, true);
+    assert.equal(paid.receipt?.vaultBalanceAfterStroops, 245_000_000n);
+
+    engine.revokeSession(owner.publicKey, agent.publicKey, 6_500_004);
+    const recovered = engine.withdrawOwner(owner.publicKey, agent.publicKey, 245_000_000n, 6_500_005);
+    assert.equal(recovered.vaultBalanceStroops, 0n);
+    assert.equal(store.verifyAuditChain().valid, true);
+  } finally {
+    store.close();
+  }
+});
+
+test('39. EXACTLY-ONCE CHALLENGE LOCK (#16): blocks duplicate challengeHash even with incremented nonce & fresh idempotencyKey', () => {
+  const { engine, store, agent, merchant } = makeFixtureEngine();
+  try {
+    const invoiceHash = '77'.repeat(32);
+    const first = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 0n,
+      currentLedger: 6_461_706,
+      challengeHash: invoiceHash,
+      idempotencyKey: 'invoice-try-1',
+    });
+    assert.equal(first.allowed, true);
+
+    // Retry with new idempotencyKey and incremented valid nonce=1 must STILL fail with #16!
+    const dupPreview = engine.previewCheck({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 1n,
+      currentLedger: 6_461_707,
+      challengeHash: invoiceHash,
+    });
+    assert.equal(dupPreview.allowed, false);
+    assert.equal(dupPreview.sorobanErrorCode, POLICY_ERROR_CODES.CHALLENGE_ALREADY_SETTLED);
+
+    const dupCommit = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 1n,
+      currentLedger: 6_461_707,
+      challengeHash: invoiceHash,
+      idempotencyKey: 'invoice-try-2-different-idem',
+    });
+    assert.equal(dupCommit.allowed, false);
+    assert.equal(dupCommit.sorobanErrorCode, POLICY_ERROR_CODES.CHALLENGE_ALREADY_SETTLED);
+  } finally {
+    store.close();
+  }
+});
+
+test('40. ON-CHAIN PARITY BURST GUARD (#17): trips BurstRateLimitExceeded and resets cleanly after burstWindowSecs', () => {
+  const owner = generateEphemeralStellarKeypair();
+  const agent = generateEphemeralStellarKeypair();
+  const merchant = generateEphemeralStellarKeypair();
+  const store = new StellarGateLedgerStore(':memory:', {
+    maxConsecutiveDenials: 10,
+    maxRequestsPerWindow: 100,
+  });
+  try {
+    const engine = new StellarGatePolicyEngine({ store, network: 'stellar:testnet' });
+    const startTs = 1_798_400_000;
+    engine.initPolicy({
+      owner: owner.publicKey,
+      agent: agent.publicKey,
+      perTxCapStroops: 50_000_000n,
+      windowCapStroops: 150_000_000n,
+      windowLedgers: 100,
+      currentLedger: 6_500_000,
+      expiresAtLedger: 6_600_000,
+      allowedRecipients: [merchant.publicKey],
+      burstWindowSecs: 60,
+      maxBurstTxs: 2,
+      currentTimestampSecs: startTs,
+    });
+
+    assert.equal(
+      engine.authorizePayment({
+        agent: agent.publicKey,
+        recipient: merchant.publicKey,
+        amountStroops: 1_000_000n,
+        nonce: 0n,
+        currentLedger: 6_500_001,
+        challengeHash: 'b1'.repeat(32),
+        idempotencyKey: 'b-1',
+        nowMs: (startTs + 1) * 1000,
+      }).allowed,
+      true,
+    );
+    assert.equal(
+      engine.authorizePayment({
+        agent: agent.publicKey,
+        recipient: merchant.publicKey,
+        amountStroops: 1_000_000n,
+        nonce: 1n,
+        currentLedger: 6_500_002,
+        challengeHash: 'b2'.repeat(32),
+        idempotencyKey: 'b-2',
+        nowMs: (startTs + 10) * 1000,
+      }).allowed,
+      true,
+    );
+
+    const blocked = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 1_000_000n,
+      nonce: 2n,
+      currentLedger: 6_500_003,
+      challengeHash: 'b3'.repeat(32),
+      idempotencyKey: 'b-3',
+      nowMs: (startTs + 59) * 1000,
+    });
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.sorobanErrorCode, POLICY_ERROR_CODES.BURST_RATE_LIMIT_EXCEEDED);
+
+    const resetOk = engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 1_000_000n,
+      nonce: 2n,
+      currentLedger: 6_500_015,
+      challengeHash: 'b3'.repeat(32),
+      idempotencyKey: 'b-4',
+      nowMs: (startTs + 60) * 1000,
+    });
+    assert.equal(resetOk.allowed, true);
+  } finally {
+    store.close();
+  }
+});
+
+test('41. IMMUTABLE VAULT TOKEN (Guardrail 3): rejects cross-token re-init while preserving balance & nonce on same-token re-init', () => {
+  const owner = generateEphemeralStellarKeypair();
+  const agent = generateEphemeralStellarKeypair();
+  const merchant = generateEphemeralStellarKeypair();
+  const otherToken = deriveContractIdFromAddress(
+    TESTNET_NETWORK_PASSPHRASE,
+    owner.publicKey,
+    Buffer.alloc(32, 0x99),
+  );
+  const store = new StellarGateLedgerStore(':memory:');
+  try {
+    const engine = new StellarGatePolicyEngine({ store, network: 'stellar:testnet' });
+    engine.initPolicy({
+      owner: owner.publicKey,
+      agent: agent.publicKey,
+      token: NATIVE_XLM_TESTNET_SAC,
+      initialVaultBalanceStroops: 100_000_000n,
+      perTxCapStroops: 50_000_000n,
+      windowCapStroops: 150_000_000n,
+      windowLedgers: 100,
+      currentLedger: 6_500_000,
+      expiresAtLedger: 6_600_000,
+      allowedRecipients: [merchant.publicKey],
+    });
+    engine.authorizePayment({
+      agent: agent.publicKey,
+      recipient: merchant.publicKey,
+      amountStroops: 5_000_000n,
+      nonce: 0n,
+      currentLedger: 6_500_001,
+      challengeHash: 'f1'.repeat(32),
+      idempotencyKey: 'tok-1',
+    });
+
+    assert.throws(
+      () =>
+        engine.initPolicy({
+          owner: owner.publicKey,
+          agent: agent.publicKey,
+          token: otherToken,
+          perTxCapStroops: 50_000_000n,
+          windowCapStroops: 150_000_000n,
+          windowLedgers: 100,
+          currentLedger: 6_500_002,
+          expiresAtLedger: 6_700_000,
+          allowedRecipients: [merchant.publicKey],
+        }),
+      /immutable vault token/,
+    );
+
+    const renewed = engine.initPolicy({
+      owner: owner.publicKey,
+      agent: agent.publicKey,
+      token: NATIVE_XLM_TESTNET_SAC,
+      perTxCapStroops: 60_000_000n,
+      windowCapStroops: 180_000_000n,
+      windowLedgers: 100,
+      currentLedger: 6_500_002,
+      expiresAtLedger: 6_700_000,
+      allowedRecipients: [merchant.publicKey],
+    });
+    assert.equal(renewed.vaultBalanceStroops, 95_000_000n);
+    assert.equal(renewed.expectedNonce, 1n);
+  } finally {
+    store.close();
+  }
+});
+
+test('42. SOROBAN CLIENT: 7-day getEvents retention clamp (Guardrail 1), pure XDR ScVal decoder, and on-chain verifier', async () => {
+  // 1. Pure XDR ScVal round-trip decoding
+  const encodedI128 = ScVal.i128(245_000_000n).toString('base64');
+  assert.equal(decodeScValBase64(encodedI128), '245000000');
+  const encodedVec = ScVal.vec([ScVal.symbol('sg_auth'), ScVal.u32(30)]).toString('base64');
+  assert.deepEqual(decodeScValBase64(encodedVec), ['sg_auth', 30]);
+
+  // 2. 7-day retention clamp: deployLedger=6_400_000 < oldestLedger=6_500_000 -> clamps to 6_500_005!
+  let observedStartLedger = 0;
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('soroban-testnet')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { method: string; params?: { startLedger?: number } };
+      if (body.method === 'getHealth') {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            result: { status: 'healthy', latestLedger: 6_620_000, oldestLedger: 6_500_000, ledgerRetentionWindow: 120_960 },
+          }),
+          { status: 200 },
+        );
+      }
+      if (body.method === 'getEvents') {
+        observedStartLedger = body.params?.startLedger ?? 0;
+        return new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, result: { events: [], latestLedger: 6_620_000 } }),
+          { status: 200 },
+        );
+      }
+      if (body.method === 'getTransaction') {
+        return new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, result: { status: 'NOT_FOUND' } }),
+          { status: 200 },
+        );
+      }
+    }
+    // Horizon fallback with embedded contractId + receiptHash
+    const cid = deriveContractIdFromAddress(TESTNET_NETWORK_PASSPHRASE, generateEphemeralStellarKeypair().publicKey, Buffer.alloc(32, 0x11));
+    const receipt = 'ab'.repeat(32);
+    const fakeEnvelope = Buffer.concat([decodeContractId(cid), Buffer.from(receipt, 'hex')]).toString('base64');
+    return new Response(
+      JSON.stringify({ successful: true, ledger: 6_530_100, created_at: '2026-12-31T00:00:00Z', envelope_xdr: fakeEnvelope }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const eventsRes = await getContractEventsSafe({
+    contractId: NATIVE_XLM_TESTNET_SAC,
+    deployLedger: 6_400_000,
+    options: {
+      fetchImpl: mockFetch,
+      ssrfOptions: { resolveHost: async () => [{ address: '93.184.216.34', family: 4 }] },
+    },
+  });
+  assert.equal(observedStartLedger, 6_500_005);
+  assert.equal(eventsRes.clamped, true);
+  assert.equal(eventsRes.clampedStartLedger, 6_500_005);
+
+  // 3. On-chain settlement verification
+  const kp = generateEphemeralStellarKeypair();
+  const expectedCid = deriveContractIdFromAddress(TESTNET_NETWORK_PASSPHRASE, kp.publicKey, Buffer.alloc(32, 0x22));
+  const expectedReceipt = 'cd'.repeat(32);
+  const verifyFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const rawCombined = Buffer.concat([decodeContractId(expectedCid), Buffer.from(expectedReceipt, 'hex')]).toString('base64');
+    if (url.includes('soroban-testnet')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { method: string };
+      if (body.method === 'getTransaction') {
+        return new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, result: { status: 'SUCCESS', ledger: 6_530_200, resultMetaXdr: rawCombined } }),
+          { status: 200 },
+        );
+      }
+    }
+    return new Response(
+      JSON.stringify({ successful: true, ledger: 6_530_200, created_at: '2026-12-31T00:05:00Z', envelope_xdr: rawCombined }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const verified = await verifyOnChainX402Settlement({
+    txHash: 'ef'.repeat(32),
+    expectedContractId: expectedCid,
+    expectedReceiptHash: expectedReceipt,
+    options: {
+      fetchImpl: verifyFetch,
+      ssrfOptions: { resolveHost: async () => [{ address: '93.184.216.34', family: 4 }] },
+    },
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.contractMatched, true);
+  assert.equal(verified.receiptHashMatched, true);
+  assert.equal(verified.ledger, 6_530_200);
 });

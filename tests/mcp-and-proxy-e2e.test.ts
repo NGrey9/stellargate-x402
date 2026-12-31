@@ -5,10 +5,11 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDemoSeededEngine } from '../proxy/src/mcp-server.ts';
+import { createDemoSeededEngine, handleMcpRequest } from '../proxy/src/mcp-server.ts';
 import { startPolicyProxyServer } from '../proxy/src/http-proxy.ts';
 import { runJudgeDemo } from '../proxy/src/cli.ts';
 import {
+  decodeContractId,
   encodeEd25519SecretSeed,
   generateEphemeralStellarKeypair,
 } from '../proxy/src/strkey.ts';
@@ -99,7 +100,7 @@ function spawnMcpClient(mode: 'framed' | 'ndjson') {
   return { send, nextResponse, close, getRawStdout: () => rawChunks.join('') };
 }
 
-test('30. NATIVE STDIO MCP E2E: Content-Length handshake & tools/list registers all 4 StellarGate tools', async () => {
+test('30. NATIVE STDIO MCP E2E: Content-Length handshake & tools/list registers all 5 StellarGate v2.0 tools', async () => {
   const client = spawnMcpClient('framed');
   try {
     client.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
@@ -114,6 +115,7 @@ test('30. NATIVE STDIO MCP E2E: Content-Length handshake & tools/list registers 
       'stellargate_evaluate_x402_quote',
       'stellargate_verify_receipt',
       'stellargate_revoke_session',
+      'stellargate_verify_testnet_tx',
     ]);
   } finally {
     await client.close();
@@ -440,13 +442,179 @@ test('35. HTTP X402 PROXY E2E: Blocks malicious upstream 402 drain (403) and exp
   }
 });
 
-test('36. JUDGE CLI DEMO: runJudgeDemo() passes all 3 x402 scenarios, 4-way hash parity, and detects live Testnet proof', async () => {
+test('36. JUDGE CLI DEMO: runJudgeDemo() passes all v2.0 SAC Vault scenarios, 4-way hash parity, and detects live Testnet proof', async () => {
   const report = await runJudgeDemo();
   assert.equal(report['testnetProofPresent'], true);
   assert.match(String(report['testnetContractId']), /^C[A-Z2-7]{55}$/);
-  assert.equal(report['testnetTxCount'], 9);
-  const sc = report['scenarios'] as Record<string, { allowed: boolean; reasonCode: string }>;
+  assert.equal(report['testnetTxCount'], 14);
+  const sc = report['scenarios'] as Record<string, { allowed: boolean; reasonCode: string; ownerRecoveredXlm?: string; finalVaultBalance?: string }>;
   assert.equal(sc['scenario1_validMicropayment']?.allowed, true);
+  assert.equal(sc['scenario1b_exactlyOnceReplayBlocked']?.allowed, false);
+  assert.equal(sc['scenario1b_exactlyOnceReplayBlocked']?.reasonCode, 'CHALLENGE_ALREADY_SETTLED');
   assert.equal(sc['scenario2_promptInjectionBlocked']?.allowed, false);
   assert.equal(sc['scenario3_ownerEmergencyRevoke']?.allowed, false);
+  assert.equal(sc['scenario3_ownerEmergencyRevoke']?.ownerRecoveredXlm, '24.5000000 XLM');
+  assert.equal(sc['scenario3_ownerEmergencyRevoke']?.finalVaultBalance, '0.0000000 XLM');
+});
+
+test('43. MCP 5TH TOOL: stellargate_verify_testnet_tx checks RPC health & verifies on-chain tx with Zero-Leak redaction', async () => {
+  const { engine } = createDemoSeededEngine(':memory:');
+  try {
+    const fakeSeed = encodeEd25519SecretSeed(crypto.randomBytes(32));
+    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('soroban-testnet')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { method: string };
+        if (body.method === 'getHealth') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              result: { status: 'healthy', latestLedger: 6_531_000, oldestLedger: 6_410_040, ledgerRetentionWindow: 120_960 },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, result: { status: 'SUCCESS', ledger: 6_530_999 } }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          successful: true,
+          ledger: 6_530_999,
+          created_at: `2026-12-31T00:10:00Z ${fakeSeed}`,
+          envelope_xdr: engine.contractId
+            ? decodeContractId(engine.contractId).toString('base64')
+            : '',
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const rpcOpts = {
+      fetchImpl: mockFetch,
+      ssrfOptions: { resolveHost: async () => [{ address: '93.184.216.34', family: 4 }] },
+    };
+
+    const healthResp = await handleMcpRequest(
+      engine,
+      { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'stellargate_verify_testnet_tx', arguments: {} } },
+      rpcOpts,
+    );
+    const hStruct = (healthResp?.['result'] as { structuredContent: { mode: string; health: { latestLedger: number } } }).structuredContent;
+    assert.equal(hStruct.mode, 'health');
+    assert.equal(hStruct.health.latestLedger, 6_531_000);
+
+    const txResp = await handleMcpRequest(
+      engine,
+      {
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: { name: 'stellargate_verify_testnet_tx', arguments: { txHash: '12'.repeat(32) } },
+      },
+      rpcOpts,
+    );
+    const serialized = JSON.stringify(txResp);
+    assert.equal(serialized.includes(fakeSeed), false, 'Seed must be scrubbed by Zero-Leak redactor');
+    const txStruct = (txResp?.['result'] as { structuredContent: { mode: string; verification: { verified: boolean; ledger: number } } }).structuredContent;
+    assert.equal(txStruct.mode, 'transaction');
+    assert.equal(txStruct.verification.verified, true);
+    assert.equal(txStruct.verification.ledger, 6_530_999);
+  } finally {
+    engine.store.close();
+  }
+});
+
+test('44. HTTP MERCHANT VERIFIER: POST /v1/x402/verify-settlement verifies txHash once and blocks replay (HTTP 409)', async () => {
+  const { engine } = createDemoSeededEngine(':memory:');
+  const txHash = 'aa'.repeat(32);
+  const proxy = await startPolicyProxyServer(engine, 0, '127.0.0.1', {
+    settlementVerifier: async (params) => ({
+      verified: params.txHash === txHash,
+      txHash: params.txHash,
+      status: 'SUCCESS',
+      ledger: 6_530_500,
+      createdAt: '2026-12-31T00:00:00Z',
+      sorobanStatus: 'SUCCESS',
+      horizonSuccessful: true,
+      contractMatched: true,
+      recipientMatched: true,
+      amountMatched: true,
+      receiptHashMatched: true,
+      explorerUrl: `https://stellar.expert/explorer/testnet/tx/${params.txHash}`,
+    }),
+  });
+  try {
+    const first = await fetch(`${proxy.url}/v1/x402/verify-settlement`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(first.status, 200);
+    const j1 = (await first.json()) as { verified: boolean };
+    assert.equal(j1.verified, true);
+
+    const replay = await fetch(`${proxy.url}/v1/x402/verify-settlement`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ txHash }),
+    });
+    assert.equal(replay.status, 409);
+    const j2 = (await replay.json()) as { verified: boolean; reasonCode: string };
+    assert.equal(j2.verified, false);
+    assert.equal(j2.reasonCode, 'REPLAY_TX_HASH');
+  } finally {
+    await proxy.close();
+    engine.store.close();
+  }
+});
+
+test('45. HTTP DEMO PAID API: GET /v1/demo-paid-api/xlm-oracle enforces 402 -> proxy-fetch PAYMENT-SIGNATURE -> 200 OK', async () => {
+  const { engine, demoAgent, demoMerchant } = createDemoSeededEngine(':memory:');
+  const engineLocal = new StellarGatePolicyEngine({
+    store: engine.store,
+    network: 'stellar:testnet',
+    ssrfOptions: { allowLoopbackForLocalTest: true },
+  });
+  const proxy = await startPolicyProxyServer(engineLocal, 0, '127.0.0.1', {
+    merchantPayTo: demoMerchant,
+    currentLedgerProvider: () => 6_530_600,
+  });
+  try {
+    // 1. Unpaid call returns HTTP 402 + PAYMENT-REQUIRED header
+    const unpaid = await fetch(`${proxy.url}/v1/demo-paid-api/xlm-oracle`);
+    assert.equal(unpaid.status, 402);
+    assert.ok(unpaid.headers.get('payment-required'));
+
+    // 2. Autonomous proxy-fetch intercepts 402, evaluates policy, signs PAYMENT-SIGNATURE, gets 200 OK!
+    const paid = await fetch(`${proxy.url}/v1/x402/proxy-fetch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        agent: demoAgent,
+        url: `${proxy.url}/v1/demo-paid-api/xlm-oracle`,
+        nonce: '0',
+        currentLedger: 6_530_600,
+      }),
+    });
+    assert.equal(paid.status, 200);
+    const j = (await paid.json()) as {
+      proxied: boolean;
+      paymentTriggered: boolean;
+      upstreamStatus: number;
+      upstreamBody: string;
+      paymentResponseHeader: string | null;
+    };
+    assert.equal(j.proxied, true);
+    assert.equal(j.paymentTriggered, true);
+    assert.equal(j.upstreamStatus, 200);
+    assert.ok(j.paymentResponseHeader);
+    assert.ok(j.upstreamBody.includes('XLM/USDC'));
+  } finally {
+    await proxy.close();
+    engine.store.close();
+  }
 });

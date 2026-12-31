@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { canonicalJson, sha256Hex } from './stroops.ts';
 import { redactDeep, redactText } from './redactor.ts';
+import { NATIVE_XLM_TESTNET_SAC } from './soroban-client.ts';
 import type {
   AuditChainEntry,
   AuditChainVerification,
@@ -10,7 +11,8 @@ import type {
 } from './types.ts';
 
 /**
- * Tamper-Evident SQLite WAL Ledger, Replay/Idempotency Guard, and Anti-Loop Circuit Breaker.
+ * Tamper-Evident SQLite WAL Ledger, Replay/Idempotency Guard, On-Chain Challenge Lock,
+ * Verified Tx Replay Protection, and Anti-Loop Circuit Breaker.
  * Uses Node 24's built-in `node:sqlite` (`DatabaseSync`) with zero external dependencies.
  */
 
@@ -26,6 +28,8 @@ export const DEFAULT_CIRCUIT_BREAKER: CircuitBreakerConfig = {
 interface SessionRow {
   agent: string;
   owner: string;
+  token: string;
+  vault_balance_stroops: string;
   per_tx_cap_stroops: string;
   window_cap_stroops: string;
   window_ledgers: number;
@@ -35,6 +39,10 @@ interface SessionRow {
   expires_at_ledger: number;
   expected_nonce: string;
   tx_count: string;
+  burst_window_secs: number;
+  max_burst_txs: number;
+  burst_window_start_ts: number;
+  burst_tx_count: number;
   paused: number;
   revoked: number;
   allowed_recipients_json: string;
@@ -49,7 +57,7 @@ interface AuditRow {
   amount_stroops: string;
   nonce: string;
   ledger: number;
-  decision: 'ALLOW' | 'DENY' | 'REVOKE' | 'PAUSE';
+  decision: AuditChainEntry['decision'];
   reason_code: string;
   challenge_hash: string;
   receipt_hash: string;
@@ -79,7 +87,6 @@ export class StellarGateLedgerStore {
   }
 
   private initSchema(): void {
-    // Enable WAL mode for crash-safe durability on disk databases
     if (this.dbPath !== ':memory:') {
       this.db.exec('PRAGMA journal_mode = WAL;');
       this.db.exec('PRAGMA synchronous = FULL;');
@@ -90,6 +97,8 @@ export class StellarGateLedgerStore {
       CREATE TABLE IF NOT EXISTS policy_sessions (
         agent TEXT PRIMARY KEY,
         owner TEXT NOT NULL,
+        token TEXT NOT NULL,
+        vault_balance_stroops TEXT NOT NULL DEFAULT '0',
         per_tx_cap_stroops TEXT NOT NULL,
         window_cap_stroops TEXT NOT NULL,
         window_ledgers INTEGER NOT NULL,
@@ -99,6 +108,10 @@ export class StellarGateLedgerStore {
         expires_at_ledger INTEGER NOT NULL,
         expected_nonce TEXT NOT NULL,
         tx_count TEXT NOT NULL,
+        burst_window_secs INTEGER NOT NULL DEFAULT 60,
+        max_burst_txs INTEGER NOT NULL DEFAULT 10,
+        burst_window_start_ts INTEGER NOT NULL DEFAULT 0,
+        burst_tx_count INTEGER NOT NULL DEFAULT 0,
         paused INTEGER NOT NULL DEFAULT 0,
         revoked INTEGER NOT NULL DEFAULT 0,
         allowed_recipients_json TEXT NOT NULL,
@@ -111,6 +124,24 @@ export class StellarGateLedgerStore {
         challenge_hash TEXT NOT NULL,
         receipt_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS settled_challenges (
+        agent TEXT NOT NULL,
+        challenge_hash TEXT NOT NULL,
+        receipt_hash TEXT NOT NULL,
+        tx_hash TEXT NOT NULL DEFAULT '',
+        settled_ledger INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (agent, challenge_hash)
+      );
+
+      CREATE TABLE IF NOT EXISTS verified_settlement_txs (
+        tx_hash TEXT PRIMARY KEY,
+        contract_id TEXT NOT NULL DEFAULT '',
+        receipt_hash TEXT NOT NULL DEFAULT '',
+        ledger INTEGER,
+        verified_at TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS audit_chain (
@@ -148,7 +179,9 @@ export class StellarGateLedgerStore {
   }
 
   getJournalMode(): string {
-    const row = this.db.prepare('PRAGMA journal_mode;').get() as { journal_mode?: string } | undefined;
+    const row = this.db.prepare('PRAGMA journal_mode;').get() as
+      | { journal_mode?: string }
+      | undefined;
     return String(row?.journal_mode ?? 'unknown').toLowerCase();
   }
 
@@ -157,13 +190,16 @@ export class StellarGateLedgerStore {
       .prepare(
         `
       INSERT INTO policy_sessions (
-        agent, owner, per_tx_cap_stroops, window_cap_stroops, window_ledgers,
-        window_start_ledger, window_spent_stroops, total_spent_stroops,
-        expires_at_ledger, expected_nonce, tx_count, paused, revoked,
+        agent, owner, token, vault_balance_stroops, per_tx_cap_stroops, window_cap_stroops,
+        window_ledgers, window_start_ledger, window_spent_stroops, total_spent_stroops,
+        expires_at_ledger, expected_nonce, tx_count, burst_window_secs, max_burst_txs,
+        burst_window_start_ts, burst_tx_count, paused, revoked,
         allowed_recipients_json, last_receipt_hash
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(agent) DO UPDATE SET
         owner = excluded.owner,
+        token = excluded.token,
+        vault_balance_stroops = excluded.vault_balance_stroops,
         per_tx_cap_stroops = excluded.per_tx_cap_stroops,
         window_cap_stroops = excluded.window_cap_stroops,
         window_ledgers = excluded.window_ledgers,
@@ -173,6 +209,10 @@ export class StellarGateLedgerStore {
         expires_at_ledger = excluded.expires_at_ledger,
         expected_nonce = excluded.expected_nonce,
         tx_count = excluded.tx_count,
+        burst_window_secs = excluded.burst_window_secs,
+        max_burst_txs = excluded.max_burst_txs,
+        burst_window_start_ts = excluded.burst_window_start_ts,
+        burst_tx_count = excluded.burst_tx_count,
         paused = excluded.paused,
         revoked = excluded.revoked,
         allowed_recipients_json = excluded.allowed_recipients_json,
@@ -182,6 +222,8 @@ export class StellarGateLedgerStore {
       .run(
         session.agent,
         session.owner,
+        session.token,
+        session.vaultBalanceStroops.toString(),
         session.perTxCapStroops.toString(),
         session.windowCapStroops.toString(),
         session.windowLedgers,
@@ -191,6 +233,10 @@ export class StellarGateLedgerStore {
         session.expiresAtLedger,
         session.expectedNonce.toString(),
         session.txCount.toString(),
+        session.burstWindowSecs,
+        session.maxBurstTxs,
+        session.burstWindowStartTs,
+        session.burstTxCount,
         session.paused ? 1 : 0,
         session.revoked ? 1 : 0,
         JSON.stringify(session.allowedRecipients),
@@ -206,6 +252,8 @@ export class StellarGateLedgerStore {
     return {
       agent: row.agent,
       owner: row.owner,
+      token: row.token || NATIVE_XLM_TESTNET_SAC,
+      vaultBalanceStroops: BigInt(row.vault_balance_stroops),
       perTxCapStroops: BigInt(row.per_tx_cap_stroops),
       windowCapStroops: BigInt(row.window_cap_stroops),
       windowLedgers: row.window_ledgers,
@@ -215,11 +263,22 @@ export class StellarGateLedgerStore {
       expiresAtLedger: row.expires_at_ledger,
       expectedNonce: BigInt(row.expected_nonce),
       txCount: BigInt(row.tx_count),
+      burstWindowSecs: row.burst_window_secs,
+      maxBurstTxs: row.max_burst_txs,
+      burstWindowStartTs: row.burst_window_start_ts,
+      burstTxCount: row.burst_tx_count,
       paused: row.paused === 1,
       revoked: row.revoked === 1,
       allowedRecipients: JSON.parse(row.allowed_recipients_json) as string[],
       lastReceiptHash: row.last_receipt_hash,
     };
+  }
+
+  getLatestKnownSessionLedger(): number | null {
+    const row = this.db
+      .prepare('SELECT MAX(window_start_ledger) AS max_ledger FROM policy_sessions')
+      .get() as { max_ledger?: number | null } | undefined;
+    return typeof row?.max_ledger === 'number' && row.max_ledger > 0 ? row.max_ledger : null;
   }
 
   hasIdempotencyKey(idempotencyKey: string): boolean {
@@ -249,9 +308,62 @@ export class StellarGateLedgerStore {
       );
   }
 
-  /**
-   * Checks whether an agent's anti-infinite-loop circuit breaker is open.
-   */
+  hasSettledChallenge(agent: string, challengeHash: string): boolean {
+    const row = this.db
+      .prepare('SELECT 1 AS hit FROM settled_challenges WHERE agent = ? AND challenge_hash = ?')
+      .get(agent, challengeHash.toLowerCase()) as { hit?: number } | undefined;
+    return row?.hit === 1;
+  }
+
+  recordSettledChallenge(params: {
+    agent: string;
+    challengeHash: string;
+    receiptHash: string;
+    settledLedger: number;
+    txHash?: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO settled_challenges (agent, challenge_hash, receipt_hash, tx_hash, settled_ledger, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        params.agent,
+        params.challengeHash.toLowerCase(),
+        params.receiptHash.toLowerCase(),
+        params.txHash ?? '',
+        params.settledLedger,
+        new Date().toISOString(),
+      );
+  }
+
+  hasVerifiedTxHash(txHash: string): boolean {
+    const row = this.db
+      .prepare('SELECT 1 AS hit FROM verified_settlement_txs WHERE tx_hash = ?')
+      .get(txHash.toLowerCase()) as { hit?: number } | undefined;
+    return row?.hit === 1;
+  }
+
+  recordVerifiedTxHash(params: {
+    txHash: string;
+    contractId?: string;
+    receiptHash?: string;
+    ledger?: number | null;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO verified_settlement_txs (tx_hash, contract_id, receipt_hash, ledger, verified_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        params.txHash.toLowerCase(),
+        params.contractId ?? '',
+        params.receiptHash ?? '',
+        params.ledger ?? null,
+        new Date().toISOString(),
+      );
+  }
+
   getCircuitBreakerStatus(agent: string, nowMs = Date.now()): CircuitBreakerStatus {
     const cutoff = nowMs - this.breakerConfig.rateWindowMs;
     this.db
@@ -289,18 +401,13 @@ export class StellarGateLedgerStore {
     };
   }
 
-  /**
-   * Records an agent request timestamp and opens the circuit breaker if velocity limit is breached.
-   */
   recordAgentRequestAndCheckVelocity(agent: string, nowMs = Date.now()): CircuitBreakerStatus {
     this.db
       .prepare('INSERT INTO agent_request_log (agent, ts_ms) VALUES (?, ?)')
       .run(agent, nowMs);
 
     const status = this.getCircuitBreakerStatus(agent, nowMs);
-    if (status.open) {
-      return status;
-    }
+    if (status.open) return status;
 
     if (status.recentRequestCount > this.breakerConfig.maxRequestsPerWindow) {
       const reason = `RATE_LIMIT_LOOP_GUARD:${status.recentRequestCount}/${this.breakerConfig.maxRequestsPerWindow}`;
@@ -379,9 +486,6 @@ export class StellarGateLedgerStore {
       .run(agent, consecutiveDenials, nowMs, reason);
   }
 
-  /**
-   * Appends a redacted, SHA-256 hash-chained entry to the tamper-evident audit ledger.
-   */
   appendAuditEntry(entry: {
     idempotencyKey: string;
     agent: string;
@@ -389,7 +493,7 @@ export class StellarGateLedgerStore {
     amountStroops: bigint;
     nonce: bigint;
     ledger: number;
-    decision: 'ALLOW' | 'DENY' | 'REVOKE' | 'PAUSE';
+    decision: AuditChainEntry['decision'];
     reasonCode: string;
     challengeHash: string;
     receiptHash: string;
@@ -465,9 +569,6 @@ export class StellarGateLedgerStore {
     return row ? mapAuditRow(row) : null;
   }
 
-  /**
-   * Walks the entire SQLite audit log from genesis and cryptographically verifies every SHA-256 link.
-   */
   verifyAuditChain(): AuditChainVerification {
     const rows = this.db
       .prepare('SELECT * FROM audit_chain ORDER BY seq ASC')

@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   soroban-rust:
-    name: Soroban Protocol 30 Rust Contract (16 Unit & Security Tests)
+    name: Soroban Protocol 30 Rust SAC Vault (24 Unit & Security Tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -31,7 +31,7 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Run 16 Soroban Protocol 30 Rust unit & security tests
+      - name: Run 24 Soroban Protocol 30 Rust SAC Vault unit & security tests
         run: cargo test --manifest-path contracts/policy_guard/Cargo.toml --locked
 
       - name: Check Rust contract & test targets cleanly
@@ -57,7 +57,7 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Syntax check offline browser workbench JS
+      - name: Syntax check live Testnet browser console JS
         run: node --check docs/app.js
 
       - name: Install dev-only TypeScript types (0 runtime dependencies)
