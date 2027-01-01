@@ -128,6 +128,21 @@ code {
   background: var(--amber-bg);
 }
 
+.badge-link {
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.48);
+  background: var(--cyan-bg);
+  text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.badge-link:hover {
+  color: #f8fafc;
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.24);
+  transform: translateY(-1px);
+}
+
 .main-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

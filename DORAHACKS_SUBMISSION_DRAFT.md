@@ -4,6 +4,7 @@
 **StellarGate x402 Policy Guard v2.0**
 
 ## Public Links
+- **Video Demo (YouTube):** `https://youtu.be/db_VnmCRaHw`
 - **Open-Source Repository (MIT):** `https://github.com/NGrey9/stellargate-x402`
 - **Live Stellar Testnet RPC Console (GitHub Pages):** `https://ngrey9.github.io/stellargate-x402/`
 - **Live Stellar Testnet Protocol 30 SAC Vault Contract:** `https://stellar.expert/explorer/testnet/contract/CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73`

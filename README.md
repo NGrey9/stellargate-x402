@@ -6,8 +6,9 @@
 
 Built for **Stellar Hacks: Full Orbit (DoraHacks · Stellar Development Foundation)**.
 
-- **GitHub Repository:** [https://github.com/NGrey9/stellargate-x402](https://github.com/NGrey9/stellargate-x402)
+- **Video Demo (YouTube):** [https://youtu.be/db_VnmCRaHw](https://youtu.be/db_VnmCRaHw) — *Non-Custodial SEP-41 XLM SAC Vault & Live Soroban VM Probes*
 - **Live Stellar Testnet RPC Console (GitHub Pages):** [https://ngrey9.github.io/stellargate-x402/](https://ngrey9.github.io/stellargate-x402/)
+- **GitHub Repository:** [https://github.com/NGrey9/stellargate-x402](https://github.com/NGrey9/stellargate-x402)
 - **Live Stellar Testnet v2.0 SAC Vault Contract:** [`CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73`](https://stellar.expert/explorer/testnet/contract/CDOV74FDRMTXCHQSVJIORXKIOHLASENT2V6FITTNZEQXEVKZRYUYJU73)
 - **Agent & Judge Runbook:** [`AGENTS.md`](./AGENTS.md) · **Submission Summary:** [`DORAHACKS_SUBMISSION_DRAFT.md`](./DORAHACKS_SUBMISSION_DRAFT.md)
 
